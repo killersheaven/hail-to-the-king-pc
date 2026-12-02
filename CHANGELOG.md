@@ -11,6 +11,13 @@ are closed, which will be 1.0.0. The test builds before the first public release
   `LINE_MAX`; kh-launcher 1.1.1 renames its constants (Fistful of Boomstick's copy too).
 - New `build-android.sh` builds the Android app on Linux or macOS, like `build-android.bat`.
   It uses Java 17, because build-tools 34's `d8` crashes on classes compiled by Java 21.
+- New self-building Android app, "Hail to the King (one-click)": `build-android-oneclick.bat`
+  or `build-android.sh --self-building`. It needs no disc to build and holds no game code; on
+  the device it translates and compiles the program from your disc at every launch, like the
+  PC one-click build. It installs next to the PC-built app.
+- Android: the game also finds your disc in a ROMs folder or on an SD card (any `.cue` with
+  "Hail to the King" in its name) once you allow "All files access", which the app asks for
+  on its first start. Copying the disc into the app's own folder still works.
 
 ## v0.16.0 — pre-release (2026-11-22)
 
