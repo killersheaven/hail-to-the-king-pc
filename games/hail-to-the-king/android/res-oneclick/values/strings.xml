@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The self-building app name: build-android.sh puts it over res/ for that app. -->
+<resources>
+    <string name="app_name">Hail to the King (one-click)</string>
+</resources>

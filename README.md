@@ -56,6 +56,15 @@ downloads Java and Google's Android tools (about 3 GB). Install the app on your 
 disc image into the app's folder from your PC, and play with a Bluetooth or USB controller (no
 touch controls yet). Step by step: [README-android.txt](games/hail-to-the-king/dist/README-android.txt).
 
+On Linux or macOS, run `./build-android.sh "/path/to/your disc.cue"` instead (needs python3,
+cmake, ninja, curl and unzip; it fetches Java 17 and the Android tools into `.tools` itself, or
+uses an SDK you point `ANDROID_HOME` at).
+
+**Self-building app:** `build-android-oneclick.bat` (or `./build-android.sh --self-building`)
+makes "Hail to the King (one-click)", which needs no disc to build and holds no game code. On
+the device it reads your disc and compiles the game itself at every launch, so a new version
+never has to be built on a PC. The PC-built app is faster; the two install side by side.
+
 ## How it works
 
 `tools/extract_disc.py` copies the game's program (`1ST_READ.BIN`) out of your disc image.

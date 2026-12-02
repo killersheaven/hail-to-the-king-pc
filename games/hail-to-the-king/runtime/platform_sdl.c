@@ -81,17 +81,56 @@ static int find_cue(const char *dir, char *out, size_t n) {
     }
     closedir(d); return found;
 }
+/* The disc somewhere on the phone's shared storage or SD card (ROMs folders and the like):
+ * a .cue whose name has "hail to the king" in it, at most `depth` folders down. Readable only
+ * once the player has given the app "All files access" (HTTKActivity asks on first start). */
+static int has_title(const char *name) {
+    static const char t[] = "hail to the king";
+    for (const char *p = name; *p; p++) if (!SDL_strncasecmp(p, t, sizeof t - 1)) return 1;
+    return 0;
+}
+static int scan_for_cue(const char *dir, int depth, char *out, size_t n) {
+    DIR *d = opendir(dir); if (!d) return 0;
+    struct dirent *e; int found = 0;
+    while (!found && (e = readdir(d))) {
+        const char *nm = e->d_name; size_t l = strlen(nm);
+        if (nm[0] == '.' || !strcmp(nm, "Android")) continue;     /* hidden folders; other apps' private folders */
+        char p[1024]; snprintf(p, sizeof p, "%s/%s", dir, nm);
+        struct stat st; if (stat(p, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) { if (depth > 0) found = scan_for_cue(p, depth - 1, out, n); }
+        else if (l > 4 && !SDL_strcasecmp(nm + l - 4, ".cue") && has_title(nm)) { snprintf(out, n, "%s", p); found = 1; }
+    }
+    closedir(d); return found;
+}
+static int find_shared_cue(char *out, size_t n) {
+    const char *ext = getenv("EXTERNAL_STORAGE");
+    if (scan_for_cue(ext && *ext ? ext : "/storage/emulated/0", 3, out, n)) return 1;
+    DIR *d = opendir("/storage"); if (!d) return 0;                 /* SD cards: /storage/XXXX-XXXX */
+    struct dirent *e; int found = 0;
+    while (!found && (e = readdir(d))) {
+        if (e->d_name[0] == '.' || !strcmp(e->d_name, "emulated") || !strcmp(e->d_name, "self")) continue;
+        char p[512]; snprintf(p, sizeof p, "/storage/%s", e->d_name);
+        found = scan_for_cue(p, 3, out, n);
+    }
+    closedir(d); return found;
+}
 void platform_prepare(int *argc, char ***argv) {
     const char *home = SDL_AndroidGetExternalStoragePath();
     if (home) { mkdir(home, 0755); if (chdir(home) != 0) home = NULL; }
     freopen("log.txt", "w", stderr); setvbuf(stderr, NULL, _IOLBF, 0);
     for (int i = 0; android_assets[i]; i++) copy_asset(android_assets[i]);
     static char cue[1024];
-    if (!find_cue(".", cue, sizeof cue) && !find_cue("disc", cue, sizeof cue)) {
-        char msg[1600];
-        snprintf(msg, sizeof msg, "Copy your disc image (the .cue file and all its .bin files) into this folder on your phone, "
-                 "then start the game again:\n\n%s\n\nFrom a PC: connect the phone with USB, choose File transfer, and open "
-                 "Android > data > com.killersheaven.hailtotheking > files.", home ? home : "(app folder)");
+    if (!find_cue(".", cue, sizeof cue) && !find_cue("disc", cue, sizeof cue) && !find_shared_cue(cue, sizeof cue)) {
+        /* home is .../Android/data/<app id>/files: name the app id the way a PC shows the path */
+        char id[256] = "(this app)";
+        const char *a = home ? strstr(home, "/Android/data/") : NULL;
+        if (a) { snprintf(id, sizeof id, "%s", a + 14); char *sl = strchr(id, '/'); if (sl) *sl = 0; }
+        char msg[2000];
+        snprintf(msg, sizeof msg, "The game needs your disc image: the .cue file and all its .bin files.\n\n"
+                 "Either keep them anywhere on the device or SD card (for example a ROMs folder) with \"Hail to the King\" "
+                 "in the .cue's name, and allow \"All files access\" for this app; or copy them into this folder:\n\n%s\n\n"
+                 "From a PC: connect the device with USB, choose File transfer, and open Android > data > %s > files.\n\n"
+                 "Then start the game again.", home ? home : "(app folder)", id);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Evil Dead: Hail to the King", msg, NULL);
         exit(0);
     }

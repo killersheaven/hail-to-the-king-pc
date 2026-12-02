@@ -111,3 +111,45 @@ byte-identical to `recomp.py`, checked file by file):
   (`0x8C00F400-0x8C00FFFF`) are negative and, in Python, wrap to the end of the array, marking
   the last ~3 KB of the program as covered. The C version does the same.
 - The resume table keeps, for a return address shared by two functions, the lower function.
+
+## 11. Android build: what it took (2026-12-02)
+
+First end-to-end Android build, from the Redump disc, in a Linux container with
+`build-android.sh` (the Windows `build-android.bat` does the same steps).
+
+- **The translated game compiles for ARM64 unchanged.** All 30 generated files plus the
+  runtime build with NDK r27c clang (`-O2 -fwrapv -fno-strict-aliasing -ffp-contract=off`);
+  `libmain.so` is 66 MB, the APK 16.7 MB (arm64-v8a only).
+- **`LINE_MAX` clash.** Bionic's `<limits.h>` defines `LINE_MAX` as a macro (glibc and
+  MinGW only do that with extra feature macros), so the shared launcher's own `enum { LINE_MAX,
+  LINES_MAX }` did not compile for Android. They are `KHL_LINE_MAX` / `KHL_LINES_MAX` since
+  kh-launcher 1.1.1 (the Fistful of Boomstick copy got the same change).
+- **Java 17, not 21.** `d8` from build-tools 34.0.0 stops with an internal
+  `NullPointerException` on SDL2 2.30.9's `HIDDeviceBLESteamController$1.class` when the
+  classes come from JDK 21's `javac`, even with `-source 8 -target 8` or `--release 8`. JDK 17's
+  `javac` output dexes fine. Both build scripts therefore use Temurin 17.
+- **Emulator testing without hardware acceleration.** The current Android emulator (37.x) on
+  an x86-64 host refuses ARM64 system images ("QEMU2 emulator does not support arm64 CPU
+  architecture"), but its bundled `qemu/linux-x86_64/qemu-system-aarch64-headless` still runs
+  them under software emulation when started directly (with `LD_LIBRARY_PATH` set to the
+  emulator's `lib64`). An API 25 image takes over 20 minutes to boot that way.
+- **ARM64 output is bit-identical to x86-64.** Static ARM64 builds of the headless runtime
+  (NDK clang, `-DPLATFORM=headless -DNO_EGL=ON`, `-U__ANDROID__`, `-static`) run under
+  `qemu-aarch64-static`. With `DC_VCLOCK=200000 DC_EXIT_FIELD=1500` their 16 MB RAM dumps match
+  the x86-64 native build byte for byte, both ahead-of-time (`JIT=OFF`) and with the game
+  compiled at launch by TinyCC's ARM64 back end (`JIT=ON`). That also covers the hand-written
+  ARM64 stack switch in `coro.c`. Times under qemu on 4 cloud cores: x86-64 native 23 s, ARM64
+  ahead-of-time 171 s, ARM64 TinyCC 735 s (4.3x the ahead-of-time build; on x86-64 it is 3.2x).
+  The TinyCC step itself took 7.5 s to translate and 14.8 s to compile under qemu.
+- **The self-building app** (`build-android.sh --self-building`, `build-android-oneclick.bat`)
+  is the one-click build as an APK: 3.8 MB, with no game code inside. It has its own app id
+  (`com.killersheaven.hailtotheking.oneclick`, given by `aapt2 --rename-manifest-package`, and
+  a name from `android/res-oneclick`), so it installs next to the PC-built app.
+- Android has no separate `libpthread` (threads are in bionic's libc), so the PC CMake file's
+  `dl pthread` for the one-click build is `dl` only on Android.
+- XML comments can't contain `--`: a comment naming `--self-building` made aapt2 fail with
+  "not well-formed (invalid token)".
+- The disc's data track (Track 5) is 1,176,559,776 bytes; the app reads the `.cue` and every
+  `.bin` straight from `Android/data/com.killersheaven.hailtotheking/files`, as on PC, or,
+  once the player allows "All files access", from anywhere on shared storage or an SD card
+  (a `.cue` with "hail to the king" in its name, up to three folders down, skipping `Android/`).

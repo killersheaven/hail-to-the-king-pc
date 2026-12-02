@@ -1,7 +1,18 @@
 Evil Dead: Hail to the King - unofficial Android build (early test)
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3
 
-This app was built on your PC from your own disc. It needs:
+There are two versions of the app. They install side by side, so you can keep both:
+
+  hail-to-the-king.apk          "Hail to the King"
+      Built on your PC from your disc (build-android.bat / build-android.sh).
+      The game's code is compiled ahead of time: the fastest version.
+  hail-to-the-king-oneclick.apk "Hail to the King (one-click)"
+      Built without a disc (build-android.sh --self-building). It holds no game
+      code: every time it starts, it reads the program from your disc on the
+      device and translates and compiles it with its built-in compiler (a few
+      seconds, while the launcher is open). Nothing to rebuild on a PC.
+
+Both need:
   - a 64-bit Android phone or handheld, Android 7 or newer (12+ recommended)
   - a game controller (Bluetooth or USB: Xbox, PlayStation, Switch Pro, or a
     handheld's built-in controls). There are no touch controls yet.
@@ -13,13 +24,19 @@ This app was built on your PC from your own disc. It needs:
    Android asks. (Or, with USB debugging on: adb install hail-to-the-king.apk)
 
 2. START IT ONCE
-   It shows a message with the folder where your disc goes, and closes.
+   The first time, Android opens "All files access" for the app. Turn it on if
+   your disc image is already somewhere on the device or SD card (for example
+   a ROMs folder): the game then finds any .cue with "Hail to the King" in its
+   name, up to three folders deep, and you can skip step 3. Leave it off and
+   the app only looks in its own folder.
+   If no disc is found, it shows a message with its own folder, and closes.
    (This creates the folder.)
 
-3. COPY YOUR DISC TO THE PHONE
+3. OR COPY YOUR DISC INTO THE APP'S FOLDER
    Connect the phone to your PC with USB and choose "File transfer". On the PC,
    open the phone's storage, then:
        Android > data > com.killersheaven.hailtotheking > files
+   (the one-click app's folder is com.killersheaven.hailtotheking.oneclick)
    and copy in your disc image: the .cue file and every .bin file that belongs
    to it (about 1 GB). Keep them together in that folder (or in a "disc"
    folder inside it).
@@ -31,8 +48,8 @@ This app was built on your PC from your own disc. It needs:
    Back button goes back in the launcher and quits from the game.
 
 YOUR FILES
-   Saves (vmu_a1.bin and vmu_a2.bin, Save Slots 1-2), settings.ini and log.txt live in the same
-   folder as the disc. If something goes wrong, copy log.txt to your PC and
+   Saves (vmu_a1.bin and vmu_a2.bin, Save Slots 1-2), settings.ini and log.txt live in the
+   app's own folder (step 3), wherever the disc is. If something goes wrong, copy log.txt to your PC and
    send it with your report.
 
 UPDATING
@@ -42,4 +59,5 @@ UPDATING
    refuse the update until you uninstall the old app - which deletes the
    folder above, saves included, so copy them off first.)
 
-Please don't share the .apk: it contains code translated from the game.
+Please don't share hail-to-the-king.apk: it contains code translated from the game.
+The one-click app contains none, only the engine; the game always comes from your disc.

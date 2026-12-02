@@ -57,7 +57,7 @@ reuses the tools.
 
 ## The Android app
 
-`build-android.bat` runs the same first four steps, then:
+`build-android.bat` (Windows) or `build-android.sh` (Linux, macOS) runs the same first four steps, then:
 
 1. downloads Java (Temurin 17), SDL2's source and Google's Android command-line tools, which
    fetch the Android platform library, build tools and the NDK (about 3 GB in all, once, into `.tools`);
@@ -67,7 +67,16 @@ reuses the tools.
 
 On the phone, the app looks for your disc in its own folder
 (`Android/data/com.killersheaven.hailtotheking/files`), which you fill from a PC over USB.
-Saves, settings and `log.txt` live there too. Details: `games/hail-to-the-king/dist/README-android.txt`.
+With "All files access" allowed (asked once, on the first start) it also finds the disc in a
+ROMs folder or on an SD card. Saves, settings and `log.txt` live in the app's folder.
+Details: `games/hail-to-the-king/dist/README-android.txt`.
+
+`build-android-oneclick.bat` (Windows) or `build-android.sh --self-building` makes the
+**self-building app** instead: it skips the disc steps and compiles the engine with the
+one-click compiler built in (TinyCC), so the app holds no game code. On the device it
+translates and compiles the program from your disc at every launch (a few seconds, while the
+launcher is open), as the PC one-click build does. It has its own app id
+(`com.killersheaven.hailtotheking.oneclick`), so it installs next to the PC-built app.
 
 ## While you play
 
@@ -102,7 +111,8 @@ used a new folder.
 | HD art: HD font and legal screen | Works (the title screen keeps its original art) |
 | Cutscene viewer | Partly: the 56 Sofdec movies play; the 62 AVI movies don't yet |
 | Model viewer | Partly: 35 characters in their rest pose; no animations yet |
-| Android app (`build-android.bat`, controller only) | Early test: not yet tried on a phone |
+| Android app (`build-android.bat` / `build-android.sh`, controller only) | Early test: builds; not yet tried on a phone |
+| Self-building Android app (`build-android-oneclick.bat`) | Early test: builds; not yet tried on a phone |
 | Save slots 7–8 | Won't work: the game never checks the fourth controller port |
 | Sound reverb (the chip's effect processor) | Emulated; the game hasn't used it in the areas tested so far |
 | Android touch controls | Not yet |

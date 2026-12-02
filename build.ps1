@@ -5,8 +5,11 @@
 #   3. reads the game's program from your disc and translates it to C,
 #   4. compiles it and puts the finished game in the pc-build folder
 #      (Android: an .apk in the android-build folder, for your phone).
+# -Android -SelfBuilding (build-android-oneclick.bat) skips the disc steps and makes the
+# self-building Android app, which holds no game code and translates the disc on the device.
 # Nothing from the game is downloaded or included in this project.
-param([string]$Cue, [switch]$Android)
+param([string]$Cue, [switch]$Android, [switch]$SelfBuilding)
+if ($SelfBuilding) { $Android = $true }
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'          # makes Invoke-WebRequest much faster
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -33,14 +36,14 @@ function Reset-IfMoved($dir) {
 }
 
 # ---------- 1. the disc ----------
-Step 1 'Finding your disc'
-if (-not $Cue) {
+Step 1 $(if ($SelfBuilding) { 'Self-building app: no disc needed here (the device reads it)' } else { 'Finding your disc' })
+if (-not $Cue -and -not $SelfBuilding) {
     $near = @($Root, (Split-Path $Root -Parent)) | Where-Object { $_ } |
             ForEach-Object { Get-ChildItem -Path $_ -Filter *.cue -Recurse -Depth 2 -ErrorAction SilentlyContinue } |
             Where-Object { $_.Name -like '*Hail to the King*' } | Select-Object -First 1
     if ($near) { $Cue = $near.FullName; Write-Host "Found $Cue" }
 }
-if (-not $Cue) {
+if (-not $Cue -and -not $SelfBuilding) {
     Add-Type -AssemblyName System.Windows.Forms
     $dlg = New-Object System.Windows.Forms.OpenFileDialog
     $dlg.Title = 'Pick your Evil Dead: Hail to the King disc (.cue)'
@@ -48,7 +51,7 @@ if (-not $Cue) {
     if ($dlg.ShowDialog() -ne 'OK') { throw 'No disc picked.' }
     $Cue = $dlg.FileName
 }
-$Cue = (Resolve-Path $Cue).Path
+if (-not $SelfBuilding) { $Cue = (Resolve-Path $Cue).Path }
 
 # ---------- 2. build tools ----------
 Step 2 $(if ($Android) { 'Getting the build tools, Java and Android tools (first time only, about 3 GB)' } else { 'Getting the build tools (first time only)' })
@@ -113,27 +116,30 @@ else {
 }
 
 # ---------- 3. program from the disc -> C ----------
-Step 3 'Reading the game program from your disc'
-& $py (Join-Path $Game 'tools\extract_disc.py') $Cue (Join-Path $Game 'orig')
-if ($LASTEXITCODE -ne 0) { throw 'Could not read the disc.' }
-& $py (Join-Path $Game 'tools\make_overlay.py') (Join-Path $Game 'orig\1ST_READ.BIN')
-if ($LASTEXITCODE -ne 0) { throw 'Could not rebuild the start-up code.' }
+if (-not $SelfBuilding) {
+    Step 3 'Reading the game program from your disc'
+    & $py (Join-Path $Game 'tools\extract_disc.py') $Cue (Join-Path $Game 'orig')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the disc.' }
+    & $py (Join-Path $Game 'tools\make_overlay.py') (Join-Path $Game 'orig\1ST_READ.BIN')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not rebuild the start-up code.' }
 
-Step 4 'Translating the program to C (a few minutes)'
-Push-Location (Join-Path $Game 'tools')
-try { & $py recomp.py ..\orig\1ST_READ.BIN ..\build\gen | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'Translation failed.' } }
-finally { Pop-Location }
+    Step 4 'Translating the program to C (a few minutes)'
+    Push-Location (Join-Path $Game 'tools')
+    try { & $py recomp.py ..\orig\1ST_READ.BIN ..\build\gen | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'Translation failed.' } }
+    finally { Pop-Location }
+}
 
 # ---------- 5 (Android). compile + package an APK ----------
 if ($Android) {
     Step 5 'Compiling for Android and packaging the app (15-30 minutes the first time)'
     $env:PATH = "$(Split-Path $ninja);$env:PATH"
-    $adir = Join-Path $Game 'build\android'
+    $adir = Join-Path $Game $(if ($SelfBuilding) { 'build\android-oneclick' } else { 'build\android' })
+    $jit = if ($SelfBuilding) { 'ON' } else { 'OFF' }
     $fw = { param($p) $p -replace '\\', '/' }
     Reset-IfMoved (Join-Path $adir 'native')
     & $cmake -S (Join-Path $Game 'android') -B (Join-Path $adir 'native') -G Ninja "-DCMAKE_MAKE_PROGRAM=$(& $fw $ninja)" `
         "-DCMAKE_TOOLCHAIN_FILE=$(& $fw (Join-Path $ndk 'build\cmake\android.toolchain.cmake'))" -DANDROID_ABI=arm64-v8a `
-        -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release "-DSDL_SRC=$(& $fw $dirs['sdl2-src'])"
+        -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release "-DSDL_SRC=$(& $fw $dirs['sdl2-src'])" "-DJIT=$jit"
     if ($LASTEXITCODE -ne 0) { throw 'CMake configuration (Android) failed.' }
     & $ninja -C (Join-Path $adir 'native')
     if ($LASTEXITCODE -ne 0) { throw 'Compiling (Android) failed.' }
@@ -161,8 +167,16 @@ if ($Android) {
     & $aapt compile --dir (Join-Path $Game 'android\res') -o $resz
     if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed.' }
     $base = Join-Path $adir 'base.apk'
+    $linkExtra = @()
+    if ($SelfBuilding) {
+        # its own app id and name, so it installs next to the PC-built app
+        $resoc = Join-Path $adir 'res-oneclick.zip'
+        & $aapt compile --dir (Join-Path $Game 'android\res-oneclick') -o $resoc
+        if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed.' }
+        $linkExtra = @('--rename-manifest-package', 'com.killersheaven.hailtotheking.oneclick', '-R', $resoc)
+    }
     & $aapt link -o $base -I $ajar --manifest (Join-Path $Game 'android\AndroidManifest.xml') --min-sdk-version 24 `
-        --target-sdk-version 34 -A $assets $resz
+        --target-sdk-version 34 -A $assets $resz @linkExtra
     if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed.' }
     $raw = Join-Path $adir 'unsigned.apk'
     & $py (Join-Path $Game 'tools\apk_add.py') $base $raw "classes.dex=$(Join-Path $dex 'classes.dex')" `
@@ -178,7 +192,7 @@ if ($Android) {
         if ($LASTEXITCODE -ne 0) { throw 'keytool failed.' }
     }
     New-Item -ItemType Directory -Force -Path $Out | Out-Null
-    $apk = Join-Path $Out 'hail-to-the-king.apk'
+    $apk = Join-Path $Out $(if ($SelfBuilding) { 'hail-to-the-king-oneclick.apk' } else { 'hail-to-the-king.apk' })
     & (Join-Path $bt 'apksigner.bat') sign --ks $ks --ks-pass pass:hailtotheking --key-pass pass:hailtotheking --out $apk $aligned
     if ($LASTEXITCODE -ne 0) { throw 'apksigner failed.' }
     Copy-Item (Join-Path $Game 'dist\README-android.txt') $Out -Force
