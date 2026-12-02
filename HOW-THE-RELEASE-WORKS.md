@@ -57,7 +57,7 @@ reuses the tools.
 
 ## The Android app
 
-`build-android.bat` runs the same first four steps, then:
+`build-android.bat` (Windows) or `build-android.sh` (Linux, macOS) runs the same first four steps, then:
 
 1. downloads Java (Temurin 17), SDL2's source and Google's Android command-line tools, which
    fetch the Android platform library, build tools and the NDK (about 3 GB in all, once, into `.tools`);
@@ -102,7 +102,7 @@ used a new folder.
 | HD art: HD font and legal screen | Works (the title screen keeps its original art) |
 | Cutscene viewer | Partly: the 56 Sofdec movies play; the 62 AVI movies don't yet |
 | Model viewer | Partly: 35 characters in their rest pose; no animations yet |
-| Android app (`build-android.bat`, controller only) | Early test: not yet tried on a phone |
+| Android app (`build-android.bat` / `build-android.sh`, controller only) | Early test: builds; not yet tried on a phone |
 | Save slots 7–8 | Won't work: the game never checks the fourth controller port |
 | Sound reverb (the chip's effect processor) | Emulated; the game hasn't used it in the areas tested so far |
 | Android touch controls | Not yet |

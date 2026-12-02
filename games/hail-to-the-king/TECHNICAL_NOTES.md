@@ -111,3 +111,27 @@ byte-identical to `recomp.py`, checked file by file):
   (`0x8C00F400-0x8C00FFFF`) are negative and, in Python, wrap to the end of the array, marking
   the last ~3 KB of the program as covered. The C version does the same.
 - The resume table keeps, for a return address shared by two functions, the lower function.
+
+## 11. Android build: what it took (2026-12-02)
+
+First end-to-end Android build, from the Redump disc, in a Linux container with
+`build-android.sh` (the Windows `build-android.bat` does the same steps).
+
+- **The translated game compiles for ARM64 unchanged.** All 30 generated files plus the
+  runtime build with NDK r27c clang (`-O2 -fwrapv -fno-strict-aliasing -ffp-contract=off`);
+  `libmain.so` is 66 MB, the APK 16.7 MB (arm64-v8a only).
+- **`LINE_MAX` clash.** Bionic's `<limits.h>` defines `LINE_MAX` as a macro (glibc and
+  MinGW only do that with extra feature macros), so the shared launcher's own `enum { LINE_MAX,
+  LINES_MAX }` did not compile for Android. They are `KHL_LINE_MAX` / `KHL_LINES_MAX` since
+  kh-launcher 1.1.1 (the Fistful of Boomstick copy got the same change).
+- **Java 17, not 21.** `d8` from build-tools 34.0.0 stops with an internal
+  `NullPointerException` on SDL2 2.30.9's `HIDDeviceBLESteamController$1.class` when the
+  classes come from JDK 21's `javac`, even with `-source 8 -target 8` or `--release 8`. JDK 17's
+  `javac` output dexes fine. Both build scripts therefore use Temurin 17.
+- **Emulator testing without hardware acceleration.** The current Android emulator (37.x) on
+  an x86-64 host refuses ARM64 system images ("QEMU2 emulator does not support arm64 CPU
+  architecture"), but its bundled `qemu/linux-x86_64/qemu-system-aarch64-headless` still runs
+  them under software emulation when started directly (with `LD_LIBRARY_PATH` set to the
+  emulator's `lib64`). An API 25 image takes over 20 minutes to boot that way.
+- The disc's data track (Track 5) is 1,176,559,776 bytes; the app reads the `.cue` and every
+  `.bin` straight from `Android/data/com.killersheaven.hailtotheking/files`, as on PC.

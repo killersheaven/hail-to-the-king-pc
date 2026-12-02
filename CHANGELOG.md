@@ -4,6 +4,14 @@ Version numbers: `0.<build>.<fix>` until a complete playthrough is verified and 
 are closed, which will be 1.0.0. The test builds before the first public release were numbered
 1–14, so the first release is 0.14.0.
 
+## Unreleased
+
+- Android: the app builds end to end for the first time (tested from the Redump disc). The
+  shared launcher didn't compile for Android, because Android's `<limits.h>` already defines
+  `LINE_MAX`; kh-launcher 1.1.1 renames its constants (Fistful of Boomstick's copy too).
+- New `build-android.sh` builds the Android app on Linux or macOS, like `build-android.bat`.
+  It uses Java 17, because build-tools 34's `d8` crashes on classes compiled by Java 21.
+
 ## v0.16.0 — pre-release (2026-11-22)
 
 - The launcher is now the Evil Dead Collection's shared launcher (`kh-launcher/`, the same
