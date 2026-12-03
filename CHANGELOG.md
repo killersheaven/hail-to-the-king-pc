@@ -17,7 +17,8 @@ are closed, which will be 1.0.0. The test builds before the first public release
   PC one-click build. It installs next to the PC-built app.
 - Android: the game also finds your disc in a ROMs folder or on an SD card (any `.cue` with
   "Hail to the King" in its name) once you allow "All files access", which the app asks for
-  on its first start. Copying the disc into the app's own folder still works.
+  on its first start, in a folder up to six deep (Retroid's `cocoon/roms/dc/<disc folder>`
+  is four). If it isn't found, the app names its own folder, where the disc always works.
 
 ## v0.16.0 — pre-release (2026-11-22)
 

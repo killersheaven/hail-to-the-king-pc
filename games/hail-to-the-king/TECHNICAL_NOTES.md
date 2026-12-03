@@ -152,4 +152,7 @@ First end-to-end Android build, from the Redump disc, in a Linux container with
 - The disc's data track (Track 5) is 1,176,559,776 bytes; the app reads the `.cue` and every
   `.bin` straight from `Android/data/com.killersheaven.hailtotheking/files`, as on PC, or,
   once the player allows "All files access", from anywhere on shared storage or an SD card
-  (a `.cue` with "hail to the king" in its name, up to three folders down, skipping `Android/`).
+  (a `.cue` with "hail to the king" in its name, in a folder up to six below the root,
+  skipping `Android/`). The first version
+  searched only three deep and missed a Retroid Pocket's `cocoon/roms/dc/<disc folder>/`,
+  which is four. Retroid's frontend keeps ROMs under `cocoon/roms/<system>/`.
