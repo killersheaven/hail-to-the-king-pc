@@ -82,8 +82,11 @@ static int find_cue(const char *dir, char *out, size_t n) {
     closedir(d); return found;
 }
 /* The disc somewhere on the phone's shared storage or SD card (ROMs folders and the like):
- * a .cue whose name has "hail to the king" in it, at most `depth` folders down. Readable only
- * once the player has given the app "All files access" (HTTKActivity asks on first start). */
+ * a .cue whose name has "hail to the king" in it, in a folder at most DISC_SCAN_DEPTH below
+ * the storage root (cocoon/roms/dc/<disc folder>/ is four). Readable only once the player has
+ * given the app "All files access" (HTTKActivity asks on first start). If it isn't found, the
+ * message in platform_prepare names the app's own folder, which always works. */
+enum { DISC_SCAN_DEPTH = 6 };
 static int has_title(const char *name) {
     static const char t[] = "hail to the king";
     for (const char *p = name; *p; p++) if (!SDL_strncasecmp(p, t, sizeof t - 1)) return 1;
@@ -103,14 +106,22 @@ static int scan_for_cue(const char *dir, int depth, char *out, size_t n) {
     closedir(d); return found;
 }
 static int find_shared_cue(char *out, size_t n) {
+    /* internal storage and SD cards, as Android reports them (HTTKActivity) */
+    const char *roots = getenv("HTTK_STORAGE_ROOTS");
+    if (roots && *roots) {
+        char list[2048]; snprintf(list, sizeof list, "%s", roots);
+        for (char *r = strtok(list, ":"); r; r = strtok(NULL, ":"))
+            if (scan_for_cue(r, DISC_SCAN_DEPTH, out, n)) return 1;
+    }
+    /* fallback guesses: the primary storage, then whatever /storage lists (often nothing) */
     const char *ext = getenv("EXTERNAL_STORAGE");
-    if (scan_for_cue(ext && *ext ? ext : "/storage/emulated/0", 3, out, n)) return 1;
+    if (scan_for_cue(ext && *ext ? ext : "/storage/emulated/0", DISC_SCAN_DEPTH, out, n)) return 1;
     DIR *d = opendir("/storage"); if (!d) return 0;                 /* SD cards: /storage/XXXX-XXXX */
     struct dirent *e; int found = 0;
     while (!found && (e = readdir(d))) {
         if (e->d_name[0] == '.' || !strcmp(e->d_name, "emulated") || !strcmp(e->d_name, "self")) continue;
         char p[512]; snprintf(p, sizeof p, "/storage/%s", e->d_name);
-        found = scan_for_cue(p, 3, out, n);
+        found = scan_for_cue(p, DISC_SCAN_DEPTH, out, n);
     }
     closedir(d); return found;
 }

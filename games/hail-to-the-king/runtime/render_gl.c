@@ -64,13 +64,14 @@ static const char *FS =
     "precision highp float;\n"
     "in vec4 vcol; in vec4 vofs; in vec2 vuv; flat in vec4 fcol; flat in vec4 fofs;\n"
     "uniform sampler2D tex; uniform sampler2D acc2; uniform ivec4 mode; uniform ivec4 mode2; uniform float ptref;\n"
+    "uniform vec4 uvc;\n"   /* texture-coordinate clamp (umin, vmin, umax, vmax) for flat 2D pictures */
     /* mode: x tex on, y shading instr, z use alpha, w ignore tex alpha; mode2: x offset, y gouraud, z punch-through */
     "out vec4 o;\n"
     "void main() {\n"
     "  vec4 c = mode2.y == 1 ? vcol : fcol; vec4 of = mode2.y == 1 ? vofs : fofs;\n"
     "  if (mode.z == 0) c.a = 1.0;\n"
     "  if (mode.x == 1) {\n"
-    "    vec4 t = texture(tex, vuv); if (mode.w == 1) t.a = 1.0;\n"
+    "    vec4 t = texture(tex, clamp(vuv, uvc.xy, uvc.zw)); if (mode.w == 1) t.a = 1.0;\n"
     "    if (mode.y == 0) c = t;\n"
     "    else if (mode.y == 1) c = vec4(t.rgb * c.rgb, t.a);\n"
     "    else if (mode.y == 2) c = vec4(mix(c.rgb, t.rgb, t.a), c.a);\n"
@@ -86,7 +87,7 @@ static const char *FS =
 static GLuint prog, vao, vbo, fbo, fb_tex, fb_depth, white_tex;
 static GLuint fbo2, acc2_tex, fbo3, acc2_copy;      /* secondary accumulation buffer + a copy to sample from */
 static int acc2_dirty, cur_fbo;
-static GLint u_scr, u_mode, u_mode2, u_ptref, u_tex, u_acc2;
+static GLint u_scr, u_mode, u_mode2, u_ptref, u_tex, u_acc2, u_uvc;
 /* options (settings.ini via the platform layer) */
 static int opt_sharp;                     /* texture_filter = sharp: nearest-neighbour for the game's own textures */
 static int opt_hd = 1;                    /* hd_textures: use the textures/ folder */
@@ -146,6 +147,7 @@ int render_gl_init(void *(*getproc)(const char *name), int scale_factor, int des
     u_scr = p_glGetUniformLocation(prog, "scr"); u_mode = p_glGetUniformLocation(prog, "mode");
     u_mode2 = p_glGetUniformLocation(prog, "mode2"); u_ptref = p_glGetUniformLocation(prog, "ptref");
     u_tex = p_glGetUniformLocation(prog, "tex"); u_acc2 = p_glGetUniformLocation(prog, "acc2");
+    u_uvc = p_glGetUniformLocation(prog, "uvc");
 
     p_glGenVertexArrays(1, &vao); p_glBindVertexArray(vao);
     p_glGenBuffers(1, &vbo); p_glBindBuffer(GL_ARRAY_BUFFER, vbo);
@@ -486,7 +488,35 @@ static GLuint get_texture(uint32_t tcw, uint32_t tsp, int ui, uint32_t stride_re
 
 /* ---------------- drawing ---------------- */
 static pvr_vert *tri; static size_t tri_cap;
-typedef struct { uint32_t param, first, count; float depth; uint32_t order; } draw_t;
+typedef struct { uint32_t param, first, count; float depth; uint32_t order; float uvc[4]; } draw_t;
+static const float UVC_NONE[4] = { -1e6f, -1e6f, 1e6f, 1e6f };
+/* A flat, screen-aligned textured quad is a 2D picture (pre-rendered room background, menu art,
+ * a letter): keep its bilinear filtering inside the picture's own texels. At 1x the PowerVR
+ * samples texel centres and never reaches past the edge, but at higher render resolutions the
+ * outermost screen pixels fall less than half a texel from the picture's edge and would blend in
+ * whatever lies beyond it in the texture. The game's 320x240 YUV room backgrounds sit in
+ * 512x256 textures whose unused rows decode to green, which showed as a green line along the
+ * bottom of every scene. Returns 0 (no clamp) for anything else. */
+static int picture_clamp(const pvr_vert *v, uint32_t n, uint32_t tsp, float out[4]) {
+    if (n != 4) return 0;
+    float u0 = v[0].u, u1 = u0, v0 = v[0].v, v1 = v0;
+    for (uint32_t k = 0; k < n; k++) {
+        if (fabsf(v[k].z - v[0].z) > 1e-5f * (fabsf(v[0].z) + 1e-6f)) return 0;
+        if (v[k].u < u0) u0 = v[k].u; if (v[k].u > u1) u1 = v[k].u;
+        if (v[k].v < v0) v0 = v[k].v; if (v[k].v > v1) v1 = v[k].v;
+    }
+    if (u0 < 0 || v0 < 0 || u1 > 1 || v1 > 1) return 0;          /* tiled: wraps on purpose */
+    /* screen-aligned: each vertex shares x with one other and y with another */
+    for (uint32_t k = 0; k < n; k++) {
+        int sx = 0, sy = 0;
+        for (uint32_t j = 0; j < n; j++) if (j != k) { sx += fabsf(v[j].x - v[k].x) < 0.01f; sy += fabsf(v[j].y - v[k].y) < 0.01f; }
+        if (sx != 1 || sy != 1) return 0;
+    }
+    float hu = 0.5f / (float)(8u << ((tsp >> 3) & 7)), hv = 0.5f / (float)(8u << (tsp & 7));
+    out[0] = u0 + hu; out[2] = u1 - hu; if (out[0] > out[2]) out[0] = out[2] = (u0 + u1) * 0.5f;
+    out[1] = v0 + hv; out[3] = v1 - hv; if (out[1] > out[3]) out[1] = out[3] = (v0 + v1) * 0.5f;
+    return 1;
+}
 static int trans_autosort;          /* translucent list sorted by depth this frame */
 static draw_t *draws; static size_t draws_cap;
 
@@ -698,6 +728,7 @@ void render_gl_frame(const pvr_frame *f) {
         const pvr_vert *v = f->verts + s->first;
         float dsum = 0;
         draws[i].param = s->param; draws[i].first = (uint32_t)nt;
+        if (!picture_clamp(v, s->count, f->params[s->param].tsp, draws[i].uvc)) memcpy(draws[i].uvc, UVC_NONE, sizeof UVC_NONE);
         int icon = -1;
         if (opt_prompts && s->count >= 3 && font_tex_addr != ~0u && ((f->params[s->param].tcw & 0x1FFFFF) << 3) == font_tex_addr) {
             /* a button icon from the font sheet (row 6, 18-texel cells Y B A X): colour it like that controller's button */
@@ -741,7 +772,13 @@ void render_gl_frame(const pvr_frame *f) {
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo); cur_fbo = (GLint)fbo; acc2_dirty = 1;
     p_glEnable(GL_DEPTH_TEST);
     p_glUseProgram(prog);
-    p_glUniform4f(u_scr, 2.0f / fb_w, -2.0f / fb_h, -1.0f, 1.0f);
+    p_glUniform4f(u_uvc, UVC_NONE[0], UVC_NONE[1], UVC_NONE[2], UVC_NONE[3]);
+    /* The PowerVR samples pixel (x, y) at its integer coordinates; OpenGL samples at x + 0.5.
+     * Shift by half a pixel so a full-screen picture the game draws from -0.5 to 639.5 x
+     * -0.5 to 479.5 covers the screen exactly. Without it the bottom row stayed uncovered
+     * and the row above it blended in texture row 480 of the game's 1024x512 YUV backgrounds
+     * (zeros there decode to green): a green line along the bottom of every scene. */
+    p_glUniform4f(u_scr, 2.0f / fb_w, -2.0f / fb_h, -1.0f + 1.0f / fb_w, 1.0f - 1.0f / fb_h);
     p_glUniform1f(u_ptref, (hw_reg(0x005F811Cu) & 0xFF) / 255.0f);
     p_glUniform1i(u_tex, 0); p_glUniform1i(u_acc2, 1); p_glActiveTexture(GL_TEXTURE0);
     p_glBindVertexArray(vao);
@@ -762,6 +799,7 @@ void render_gl_frame(const pvr_frame *f) {
         for (size_t i = 0; i < ns; i++) {
             if ((long)sel[i].param == skip) continue;
             if ((int32_t)sel[i].param != last_param) { set_state(&f->params[sel[i].param], list, pui[sel[i].param]); last_param = (int32_t)sel[i].param; }
+            p_glUniform4f(u_uvc, sel[i].uvc[0], sel[i].uvc[1], sel[i].uvc[2], sel[i].uvc[3]);
             p_glDrawArrays(GL_TRIANGLES, sel[i].first, sel[i].count);
         }
         free(sel);

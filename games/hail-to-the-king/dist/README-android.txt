@@ -27,7 +27,7 @@ Both need:
    The first time, Android opens "All files access" for the app. Turn it on if
    your disc image is already somewhere on the device or SD card (for example
    a ROMs folder): the game then finds any .cue with "Hail to the King" in its
-   name, up to three folders deep, and you can skip step 3. Leave it off and
+   name, in a folder up to six deep (cocoon/roms/dc/... is fine), and you can skip step 3. Leave it off and
    the app only looks in its own folder.
    If no disc is found, it shows a message with its own folder, and closes.
    (This creates the folder.)
