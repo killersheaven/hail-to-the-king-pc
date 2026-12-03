@@ -156,3 +156,19 @@ First end-to-end Android build, from the Redump disc, in a Linux container with
   skipping `Android/`). The first version
   searched only three deep and missed a Retroid Pocket's `cocoon/roms/dc/<disc folder>/`,
   which is four. Retroid's frontend keeps ROMs under `cocoon/roms/<system>/`.
+
+## 12. The green line under the picture (2026-12-03)
+
+- Room backgrounds and other full-screen pictures are one quad from (-0.5, -0.5) to
+  (639.5, 479.5), textured with UV (0, 0) to (0.625, 0.9375): a 320x240 YUV422 image in the
+  top-left of a 512x256 texture. Rows 240 and up are never written; zeroed YUV decodes to
+  green.
+- With bilinear filtering, the last screen rows sample half a texel past row 239 and blend in
+  that green. At 640x480 it is faint; at 2x and up it is a solid green line, on PC and Android.
+- The PowerVR samples a pixel at its integer coordinates; OpenGL samples at pixel centre
+  (x + 0.5). The game's -0.5 offset is there to cover pixel 0 exactly under PVR rules, so under
+  GL's rules the quad stopped half a pixel short and the last row or column was left black.
+- Fix (`render_gl.c`): the projection is shifted by half a 640x480 pixel, and a screen-aligned
+  textured quad whose UVs all lie in [0, 1] has its sampling clamped to its UV rectangle, inset
+  by half a texel (`picture_clamp`). Other polygons are unaffected (their clamp is unbounded).
+
