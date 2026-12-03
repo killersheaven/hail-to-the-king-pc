@@ -9,6 +9,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
+import android.system.Os;
+
+import java.io.File;
 
 import org.libsdl.app.SDLActivity;
 
@@ -25,6 +28,7 @@ public class HTTKActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        publishStorageRoots();
         super.onCreate(state);
         SharedPreferences prefs = getSharedPreferences("httk", MODE_PRIVATE);
         if (prefs.getBoolean("asked_storage", false)) return;
@@ -43,6 +47,27 @@ public class HTTKActivity extends SDLActivity {
             }
         } catch (Exception e) {
             /* some devices have no such settings screen: the app folder still works */
+        }
+    }
+
+    /* Tells the game (HTTK_STORAGE_ROOTS, ':'-separated) where internal storage and every SD
+     * card are mounted, e.g. /storage/emulated/0 and /storage/1234-ABCD. Apps often can't list
+     * /storage itself, so the game can't find SD cards on its own. Each volume's app folder is
+     * <root>/Android/data/<app id>/files, which gives the root. */
+    private void publishStorageRoots() {
+        StringBuilder roots = new StringBuilder();
+        try {
+            for (File f : getExternalFilesDirs(null)) {
+                if (f == null) continue;                 /* a volume that is not mounted */
+                String p = f.getAbsolutePath();
+                int i = p.indexOf("/Android/data/");
+                if (i <= 0) continue;
+                if (roots.length() > 0) roots.append(':');
+                roots.append(p, 0, i);
+            }
+            Os.setenv("HTTK_STORAGE_ROOTS", roots.toString(), true);
+        } catch (Exception e) {
+            /* the game falls back to its own guesses */
         }
     }
 }

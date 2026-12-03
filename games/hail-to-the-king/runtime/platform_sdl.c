@@ -106,6 +106,14 @@ static int scan_for_cue(const char *dir, int depth, char *out, size_t n) {
     closedir(d); return found;
 }
 static int find_shared_cue(char *out, size_t n) {
+    /* internal storage and SD cards, as Android reports them (HTTKActivity) */
+    const char *roots = getenv("HTTK_STORAGE_ROOTS");
+    if (roots && *roots) {
+        char list[2048]; snprintf(list, sizeof list, "%s", roots);
+        for (char *r = strtok(list, ":"); r; r = strtok(NULL, ":"))
+            if (scan_for_cue(r, DISC_SCAN_DEPTH, out, n)) return 1;
+    }
+    /* fallback guesses: the primary storage, then whatever /storage lists (often nothing) */
     const char *ext = getenv("EXTERNAL_STORAGE");
     if (scan_for_cue(ext && *ext ? ext : "/storage/emulated/0", DISC_SCAN_DEPTH, out, n)) return 1;
     DIR *d = opendir("/storage"); if (!d) return 0;                 /* SD cards: /storage/XXXX-XXXX */
