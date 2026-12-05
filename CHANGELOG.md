@@ -1,13 +1,13 @@
 # Changelog
 
-Version numbers: `0.<build>.<fix>` until the game ran stably on all three platforms (Windows,
-Linux, Android), which is 1.0.0; after that `<major>.<minor>.<fix>`. The test builds before the
-first public release were numbered 1–14, so the first release is 0.14.0.
+Version numbers: `0.<build>.<fix>` until the game runs stably on Windows, Linux and Android
+and is fully polished, which will be 1.0.0. The test builds before the first public release
+were numbered 1–14, so the first release is 0.14.0.
 
-## v1.0.0 — (unreleased)
+## v0.17.0 — (unreleased)
 
 Hail to the King now runs on Windows, Linux and Android (tested on a Retroid Pocket NOVA
-handheld), so this is 1.0. Known gaps are unchanged: the AVI movies, model animations in the
+handheld). 1.0 is kept for a fully polished release. Known gaps are unchanged: the AVI movies, model animations in the
 viewer, and touch controls on Android.
 
 - Faster on handhelds and phones: the emulated sound chip (its ARM7 CPU, timers, voices and

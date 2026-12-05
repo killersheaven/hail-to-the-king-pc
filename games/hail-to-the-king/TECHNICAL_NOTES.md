@@ -173,7 +173,7 @@ First end-to-end Android build, from the Redump disc, in a Linux container with
   by half a texel (`picture_clamp`). Other polygons are unaffected (their clamp is unbounded).
 
 
-## 13. The sound chip on its own thread (2026-12-05, v1.0.0)
+## 13. The sound chip on its own thread (2026-12-05, v0.17.0)
 
 - The ARM7 inside the AICA is interpreted at about 11 million instructions per second (256 per
   44.1 kHz sample), which was a large share of the game thread's time on ARM handhelds. It now
