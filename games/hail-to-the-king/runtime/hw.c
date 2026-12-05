@@ -109,7 +109,12 @@ uint64_t dc_frame_count(void) { return now_ns() / FIELD_NS; }
 /* ---------- Holly interrupt controller ---------- */
 static uint32_t istnrm, istext, isterr;
 void hw_raise_nrm(int bit) { istnrm |= 1u << bit; }
-void hw_set_ext(int bit, int on) { if (on) istext |= 1u << bit; else istext &= ~(1u << bit); }
+/* atomic: the sound chip raises its bit from its own thread (aica.c) */
+void hw_set_ext(int bit, int on) {
+    if (on) __atomic_fetch_or(&istext, 1u << bit, __ATOMIC_RELAXED);
+    else __atomic_fetch_and(&istext, ~(1u << bit), __ATOMIC_RELAXED);
+}
+static inline uint32_t ext_pending(void) { return __atomic_load_n(&istext, __ATOMIC_RELAXED); }
 static uint64_t last_field;
 static uint32_t intevt_reg;
 void hw_set_intevt(uint32_t v) { intevt_reg = v; }
@@ -133,7 +138,7 @@ static void hw_status(uint64_t field) {
     extern uint64_t irq_count, arm7_insns, yuv_frames, thread_switches, maple_frames;
     fprintf(stderr, "[status] %3llus: renders %llu, TA lists %llu, interrupts %llu, sound CPU %llu Minsn, movie frames %llu, thread switches %llu, pad polls %llu\n",
             (unsigned long long)(field / 60), (unsigned long long)pvr_render_count, (unsigned long long)pvr_ta_init,
-            (unsigned long long)irq_count, (unsigned long long)(arm7_insns / 1000000), (unsigned long long)yuv_frames,
+            (unsigned long long)irq_count, (unsigned long long)(__atomic_load_n(&arm7_insns, __ATOMIC_RELAXED) / 1000000), (unsigned long long)yuv_frames,
             (unsigned long long)thread_switches, (unsigned long long)maple_frames);
     /* DC_PEEK=addr,addr,...: print 16-bit RAM values with each status line (debugging) */
     static const char *pk = (const char *)1; if (pk == (const char *)1) pk = getenv("DC_PEEK");
@@ -149,7 +154,7 @@ static void holly_update_events(void) {
         platform_vblank(); if (f % 300 == 0) hw_status(f); }  /* VBlank in / out */
 }
 static uint32_t ist_nrm_read(void) {
-    return (istnrm & 0x3FFFFFFFu) | (istext ? 0x40000000u : 0) | (isterr ? 0x80000000u : 0);
+    return (istnrm & 0x3FFFFFFFu) | (ext_pending() ? 0x40000000u : 0) | (isterr ? 0x80000000u : 0);
 }
 /* TMU underflow interrupt state */
 static uint32_t tmu_unf_seen[3];
@@ -177,7 +182,7 @@ uint32_t hw_pending_irq(sh4ctx *c, uint32_t *intevt) {
         {4, 0x360, 0x005F6920, 0x005F6924, 0x005F6928},
         {2, 0x3A0, 0x005F6910, 0x005F6914, 0x005F6918}};
     for (int i = 0; i < 3; i++) {
-        if ((nrm & *reg_slot(L[i].nrm)) || (istext & *reg_slot(L[i].ext)) || (isterr & *reg_slot(L[i].err))) {
+        if ((nrm & *reg_slot(L[i].nrm)) || (ext_pending() & *reg_slot(L[i].ext)) || (isterr & *reg_slot(L[i].err))) {
             if (L[i].lvl > best) { best = L[i].lvl; ev = L[i].ev; }
         }
     }
@@ -247,7 +252,7 @@ static uint32_t rd(uint32_t a, int size) {
     }
     if (a == 0xFFD80004u) return tstr;
     if (a == 0x005F6900u) { holly_update_events(); return ist_nrm_read(); }
-    if (a == 0x005F6904u) return istext;
+    if (a == 0x005F6904u) return ext_pending();
     if (a == 0x005F6908u) return isterr;
     if (a == 0xFF000028u) return intevt_reg;
     if (a == 0x005F810Cu) return spg_status();

@@ -225,12 +225,11 @@ static void block_transfer(uint32_t op) {
     }
 }
 
-uint64_t arm7_insns;
+uint64_t arm7_insns;        /* statistics; read by the game's thread, so updated atomically per batch */
 static void step(void) {
     if (arm.fiq_line && !(arm.cpsr & F_F)) { exception(M_FIQ, 0x1C, arm.pc + 4); }
     uint32_t op = arm7_read32(arm.pc & ~3u);
     arm.branched = 0;
-    arm7_insns++;
     if (cond_ok(op >> 28)) {
         switch ((op >> 25) & 7) {
         case 0:
@@ -288,4 +287,5 @@ static void step(void) {
 
 void arm7_run(int n) {
     for (int i = 0; i < n; i++) step();
+    __atomic_fetch_add(&arm7_insns, (uint64_t)n, __ATOMIC_RELAXED);
 }

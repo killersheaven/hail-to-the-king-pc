@@ -31,6 +31,7 @@ static int have_frame;
 static SDL_AudioDeviceID audio;
 static int resize_pending, cfg_dirty;
 int aica_audio_read(int16_t *dst, int frames);
+void aica_use_thread(int on);
 int aica_audio_available(void);
 void aica_audio_skip(int frames);
 static void audio_pump(void) {
@@ -222,9 +223,10 @@ typedef struct {
     int render_w, render_h, stretch, ui_mode;
     int sharp, hd, prompts;     /* texture_filter, hd_textures, button_prompts */
     int cheats;                 /* bit 0 immortality, 1 ammo, 2 fuel, 3 Damascene blade */
+    int sound_thread;           /* 1: the emulated sound chip runs on its own CPU thread */
 } settings;
-static const settings cfg_default = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0 };
-static settings cfg = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0 };   /* = cfg_default */
+static const settings cfg_default = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1 };
+static settings cfg = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1 };   /* = cfg_default */
 /* keyboard -> Dreamcast pad (rebindable in the options window; key_* in settings.ini) */
 enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_B, K_X, K_Y, K_START, K_L, K_R, NKEYS };
 static const char *key_cfg[NKEYS] = { "key_up", "key_down", "key_left", "key_right", "key_a", "key_b", "key_x", "key_y", "key_start", "key_ltrigger", "key_rtrigger" };
@@ -271,11 +273,14 @@ static int cfg_save(void) {      /* 0 if settings.ini can't be written */
                "#\n# save_slots: 2 (Save Slots 1-2, the two cards on controller A, each holding\n"
                "#   several saves) or 6 (adds cards on controllers B and C: Slots 3-6)\n"
                "save_slots = %d\n"
+               "#\n# sound_thread: on = the emulated sound chip runs on its own CPU core (faster,\n"
+               "#   especially on handhelds and phones); off = everything on one core as before\n"
+               "sound_thread = %s\n"
                "#\n# Testing cheats (on/off)\n"
                "cheat_immortality = %s\ncheat_unlimited_ammo = %s\ncheat_unlimited_fuel = %s\ncheat_damascene_blade = %s\n",
             cfg.stretch ? "stretch" : "4:3", cfg.ui_mode == 0 ? "off" : cfg.ui_mode == 2 ? "all" : "text",
             cfg.sharp ? "sharp" : "smooth", cfg.hd ? "on" : "off", prompt_names[cfg.prompts & 3], maple_save_slots,
-            cfg.cheats & 1 ? "on" : "off", cfg.cheats & 2 ? "on" : "off", cfg.cheats & 4 ? "on" : "off", cfg.cheats & 8 ? "on" : "off");
+            cfg.sound_thread ? "on" : "off", cfg.cheats & 1 ? "on" : "off", cfg.cheats & 2 ? "on" : "off", cfg.cheats & 4 ? "on" : "off", cfg.cheats & 8 ? "on" : "off");
     fprintf(f, "#\n# Keyboard: which key acts as each Dreamcast pad button (key names as SDL writes them)\n");
     for (int i = 0; i < NKEYS; i++) fprintf(f, "%s = %s\n", key_cfg[i], SDL_GetScancodeName(keymap[i]));
     return fclose(f) == 0;
@@ -311,6 +316,7 @@ static void cfg_load(void) {
             else if (sscanf(v, "%dx%d", &a, &b) == 2 && a >= 64 && b >= 48) { cfg.render_mode = -1; cfg.render_w = a; cfg.render_h = b; }
             else if (sscanf(v, "%dx", &a) == 1 && a >= 1 && a <= 8) cfg.render_mode = a;
         }
+        else if (!SDL_strcasecmp(k, "sound_thread")) cfg.sound_thread = SDL_strcasecmp(v, "off") != 0 && strcmp(v, "0") != 0;
         else if (!SDL_strcasecmp(k, "save_slots")) maple_save_slots = atoi(v) >= 3 ? 6 : 2;
         else if (!SDL_strcasecmp(k, "aspect")) cfg.stretch = !SDL_strcasecmp(v, "stretch");
         else if (!SDL_strncasecmp(k, "cheat_", 6)) { for (int i = 0; i < 4; i++) if (!SDL_strcasecmp(k, cheat_keys[i])) {
@@ -378,6 +384,7 @@ int platform_init(int argc, char **argv) {
     if (!getenv("DC_UIUPSCALE")) render_gl_set_ui_mode(cfg.ui_mode);
     { SDL_DisplayMode dm; if (SDL_GetDesktopDisplayMode(cfg.monitor, &dm) == 0)
         fprintf(stderr, "[sdl] monitor %d: %dx%d @ %d Hz, %s\n", cfg.monitor, dm.w, dm.h, dm.refresh_rate, cfg.fullscreen ? "fullscreen" : "windowed"); }
+    aica_use_thread(cfg.sound_thread);
     if (!getenv("DC_NOAUDIO")) {
         SDL_AudioSpec want = {0}, got;
         want.freq = 44100; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 1024;
