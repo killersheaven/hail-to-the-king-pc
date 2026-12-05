@@ -111,9 +111,10 @@ used a new folder.
 | HD art: HD font and legal screen | Works (the title screen keeps its original art) |
 | Cutscene viewer | Partly: the 56 Sofdec movies play; the 62 AVI movies don't yet |
 | Model viewer | Partly: 35 characters in their rest pose; no animations yet |
-| Android app (`build-android.bat` / `build-android.sh`, controller only) | Early test: builds; not yet tried on a phone |
-| Self-building Android app (`build-android-oneclick.bat`) | Early test: builds; not yet tried on a phone |
+| Android app (`build-android.bat` / `build-android.sh`, controller only) | Works (tested on a Retroid Pocket NOVA handheld) |
+| Self-building Android app (`build-android-oneclick.bat`) | Experimental: runs, but several times slower than the PC-built app |
 | Save slots 7–8 | Won't work: the game never checks the fourth controller port |
+| Sound chip on its own CPU core (`sound_thread` in `settings.ini`) | Works, on by default |
 | Sound reverb (the chip's effect processor) | Emulated; the game hasn't used it in the areas tested so far |
 | Android touch controls | Not yet |
 

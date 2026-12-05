@@ -7,7 +7,7 @@ a reimplementation of the Dreamcast's graphics, sound and controller hardware.
 **No game data is included.** You build the game on your own computer from your own disc image,
 and it reads everything (models, sound, movies) from that disc while it runs.
 
-Current version: **v0.16.0** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v1.0.0** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## What you get
 
@@ -26,7 +26,7 @@ Current version: **v0.16.0** — see [CHANGELOG.md](CHANGELOG.md).
 ## What you need
 
 - Your own copy of the game as a **Redump-style `.cue` + `.bin` set** (USA release)
-- Windows 10 or 11 (64-bit), or Linux
+- Windows 10 or 11 (64-bit), Linux, or a 64-bit Android device with a controller
 - About 1.5 GB of free space for the build tools and the build, and 15–30 minutes the first time
 
 New here? [How the release works](HOW-THE-RELEASE-WORKS.md) explains what you download, what the build does and what works so far.
@@ -48,7 +48,7 @@ Install `python3`, `cmake`, `ninja` (or `make`), `clang` or `gcc`, and the SDL2 
 
 The game ends up in `pc-build-linux/` (start `launcher.sh`).
 
-## Android (early test)
+## Android
 
 Double-click **`build-android.bat`** instead. It does the same steps, then compiles for 64-bit
 Android phones and packages an app (`android-build/hail-to-the-king.apk`). The first run also
@@ -63,7 +63,8 @@ uses an SDK you point `ANDROID_HOME` at).
 **Self-building app:** `build-android-oneclick.bat` (or `./build-android.sh --self-building`)
 makes "Hail to the King (one-click)", which needs no disc to build and holds no game code. On
 the device it reads your disc and compiles the game itself at every launch, so a new version
-never has to be built on a PC. The PC-built app is faster; the two install side by side.
+never has to be built on a PC. It is experimental: compiling on the device makes it several
+times slower than the PC-built app, which is the one to use. The two install side by side.
 
 ## How it works
 

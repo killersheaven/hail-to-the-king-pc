@@ -172,3 +172,26 @@ First end-to-end Android build, from the Redump disc, in a Linux container with
   textured quad whose UVs all lie in [0, 1] has its sampling clamped to its UV rectangle, inset
   by half a texel (`picture_clamp`). Other polygons are unaffected (their clamp is unbounded).
 
+
+## 13. The sound chip on its own thread (2026-12-05, v1.0.0)
+
+- The ARM7 inside the AICA is interpreted at about 11 million instructions per second (256 per
+  44.1 kHz sample), which was a large share of the game thread's time on ARM handhelds. It now
+  runs on a second host thread (`runtime/aica.c`, `sound_main`).
+- Why it splits cleanly: the game's SH-4 code and its ARM7 sound driver talk only through sound
+  RAM, the doorbell bits (bit 5 of SCIPD/MCIPD) and the timer interrupts. The SH-4 never needs
+  an ARM7 answer within a fixed number of its own instructions, so the two sides can drift by a
+  millisecond or so with no audible or gameplay effect. Over a 2.5-minute boot-to-attract run the
+  threaded and single-thread builds produce the same sound CPU instruction count to within 0.1%
+  and audio with the same loudness curve.
+- Locking: one mutex covers the registers, the interrupt state and all voice/DSP state, taken per
+  sample so the game never waits more than one sample of ARM7 work. Sound RAM is left unlocked,
+  as on the console, where both CPUs share it without arbitration. The Holly external-interrupt
+  bits (`hw_set_ext`) are atomic because the sound side raises its bit from the other thread.
+- The thread follows a heartbeat from the game loop and stands still when it is more than 200 ms
+  old, so a backgrounded Android app or a long disc load doesn't leave the sound CPU running
+  ahead. The comparison must be signed: the game thread can stamp the heartbeat after the sound
+  thread read the clock, and an unsigned difference then looks like a very long pause (found by
+  ThreadSanitizer stalling sound under its slowdown).
+- Deterministic runs (`DC_VCLOCK`) and the headless build keep stepping the sound side from the
+  game's poll loop, so RAM-dump comparisons between builds still work.
