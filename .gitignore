@@ -24,3 +24,5 @@ vmu_*.bin
 log.txt
 __pycache__/
 android-build/
+# a developer's copy that updates itself from GitHub at each build (see build.ps1)
+.sync-from-github

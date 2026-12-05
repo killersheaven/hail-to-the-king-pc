@@ -20,6 +20,36 @@ $Tools = Join-Path $Root '.tools'
 $Out   = Join-Path $Root $(if ($Android) { 'android-build' } else { 'pc-build' })
 New-Item -ItemType Directory -Force -Path $Tools | Out-Null
 
+# ---------- 0. keep this folder up to date (only where it's switched on) ----------
+# A folder with a file named .sync-from-github in it is a developer's copy that should always
+# build the latest code: each build first downloads the main branch from GitHub and copies it
+# over this folder, then starts the updated build script. Your disc, settings, saves, tools and
+# builds are not part of the download, so they stay. Folders without the file (release
+# downloads) never change on their own. HTTK_SYNCED stops the restarted script syncing again.
+$SyncFlag = Join-Path $Root '.sync-from-github'
+if ((Test-Path $SyncFlag) -and -not $env:HTTK_SYNCED) {
+    Write-Host ""; Write-Host "== 0/5  Updating this folder to the latest code on GitHub" -ForegroundColor Cyan
+    $zip = Join-Path $Tools 'main.zip'; $tmp = Join-Path $Tools 'main-src'
+    try {
+        Invoke-WebRequest -UseBasicParsing -OutFile $zip 'https://github.com/killersheaven/hail-to-the-king-pc/archive/refs/heads/main.zip'
+        if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+        Expand-Archive -Path $zip -DestinationPath $tmp
+        $src = Get-ChildItem $tmp -Directory | Select-Object -First 1
+        Copy-Item -Path (Join-Path $src.FullName '*') -Destination $Root -Recurse -Force
+        Remove-Item -Recurse -Force $tmp, $zip
+        Write-Host "Up to date. Starting the updated build script."
+        $env:HTTK_SYNCED = '1'
+        $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $MyInvocation.MyCommand.Path)
+        if ($Cue) { $again += @('-Cue', $Cue) }
+        if ($Android) { $again += '-Android' }
+        if ($SelfBuilding) { $again += '-SelfBuilding' }
+        & powershell @again
+        exit $LASTEXITCODE
+    } catch {
+        Write-Host "Couldn't update from GitHub ($($_.Exception.Message)); building the code already here." -ForegroundColor Yellow
+    }
+}
+
 function Step($n, $text) { Write-Host ""; Write-Host "== $n/5  $text" -ForegroundColor Cyan }
 
 # A CMake build folder remembers the full path it was made in. If this folder has been

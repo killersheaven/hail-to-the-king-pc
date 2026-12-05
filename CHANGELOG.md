@@ -6,6 +6,9 @@ are closed, which will be 1.0.0. The test builds before the first public release
 
 ## Unreleased
 
+- `build.bat` can keep a developer's copy up to date: in a folder with a file named
+  `.sync-from-github`, each build first downloads the latest code from GitHub. Release
+  downloads, which don't have the file, never update on their own.
 - Android: the app builds end to end for the first time (tested from the Redump disc). The
   shared launcher didn't compile for Android, because Android's `<limits.h>` already defines
   `LINE_MAX`; kh-launcher 1.1.1 renames its constants (Fistful of Boomstick's copy too).
