@@ -1,0 +1,31 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Evil Dead: Hail to the King",
+  "wikidata": "Q4038405",
+  "system": "Dreamcast",
+  "type": "recomp",
+  "project": "Evil Dead: Hail to the King, unofficial recompilation",
+  "status": "playable",
+  "targets": [
+    "Windows",
+    "Linux",
+    "Android"
+  ],
+  "approach": "The game's SH-4 program is translated to C ahead of time and runs on a reimplementation of the Dreamcast's graphics, sound and controller hardware; the build is made on the player's own machine from their own disc.",
+  "original": {
+    "region": "USA"
+  },
+  "maintainers": [
+    {
+      "name": "killersheaven",
+      "link": "https://github.com/killersheaven"
+    }
+  ],
+  "links": [
+    {
+      "label": "Releases",
+      "url": "https://github.com/killersheaven/hail-to-the-king-pc/releases"
+    }
+  ],
+  "notes": "Boots, plays and saves start to finish on Windows, Linux and Android. Needs your own Redump-style .cue/.bin of the USA disc. Known gaps: the 62 AVI movies don't play yet in the launcher's Cutscenes extra, and models show in rest pose only."
+}
