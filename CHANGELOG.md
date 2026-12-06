@@ -1,10 +1,24 @@
 # Changelog
 
-Version numbers: `0.<build>.<fix>` until a complete playthrough is verified and the known gaps
-are closed, which will be 1.0.0. The test builds before the first public release were numbered
-1–14, so the first release is 0.14.0.
+Version numbers: `0.<build>.<fix>` until the game runs stably on Windows, Linux and Android
+and is fully polished, which will be 1.0.0. The test builds before the first public release
+were numbered 1–14, so the first release is 0.14.0.
 
-## Unreleased
+## v0.17.0 — (unreleased)
+
+Hail to the King now runs on Windows, Linux and Android (tested on a Retroid Pocket NOVA
+handheld). 1.0 is kept for a fully polished release. Known gaps are unchanged: the AVI movies, model animations in the
+viewer, and touch controls on Android.
+
+- Faster on handhelds and phones: the emulated sound chip (its ARM7 CPU, timers, voices and
+  effect DSP) now runs on a CPU core of its own instead of sharing the game's. Both sides meet
+  under one lock taken per sound sample, the audio buffer between them is lock-free, and the
+  sound side stands still whenever the game's loop does (app in the background, long loads).
+  `sound_thread = off` in `settings.ini` (or `DC_SOUND_THREAD=0`) goes back to one core.
+  Deterministic test runs (`DC_VCLOCK`) and the headless build keep the old stepping.
+- Android: the PC-built app (`build-android.bat` / `build-android.sh`) is the one to use. The
+  self-building app still builds but is experimental, as compiling on the device makes it
+  several times slower.
 
 - `build.bat` can keep a developer's copy up to date: in a folder with a file named
   `.sync-from-github`, each build first downloads the latest code from GitHub. Release

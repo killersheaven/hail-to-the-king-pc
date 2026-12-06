@@ -13,9 +13,17 @@
  *   to the SH-4: Holly external interrupt bit 1 while (MCIPD & MCIEB) != 0
  *   bit 5 of SCIPD / MCIPD is the CPU-to-CPU "doorbell"; bits 6/7/8 are timers A/B/C; bit 10 is one sample
  *
- * Not yet: channel synthesis (sample playback), DSP, sound output.
+ * Threading: in normal play the sound side (timers, ARM7, synthesis) runs on a
+ * thread of its own (aica_use_thread), so the emulated sound CPU no longer
+ * takes time from the game's CPU. Everything the two sides share goes through
+ * one lock: the registers, the interrupt state and the channel/DSP state in
+ * aica_synth.c. Sound RAM is not locked; on the real console the SH-4 and the
+ * ARM7 also read and write it with no arbitration, and the game's sound driver
+ * already coordinates through it with doorbells. Deterministic test runs
+ * (DC_VCLOCK) and the headless build keep the old single-thread stepping.
  */
 #include "arm7.h"
+#include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
@@ -62,7 +70,11 @@ uint16_t aica_reg16(uint32_t off) { uint16_t v; memcpy(&v, aregs + (off & 0x7FFC
 
 /* output ring buffer, 44.1 kHz stereo int16; the platform layer drains it */
 #define RB_FRAMES 32768
-static int16_t rb[RB_FRAMES * 2]; static volatile uint32_t rb_w, rb_r;
+/* single producer (the sound side) and single consumer (the platform layer), so the two
+ * indices need only acquire/release ordering, no lock */
+static int16_t rb[RB_FRAMES * 2]; static uint32_t rb_w, rb_r;
+#define LOAD_ACQ(x)     __atomic_load_n(&(x), __ATOMIC_ACQUIRE)
+#define STORE_REL(x, v) __atomic_store_n(&(x), (v), __ATOMIC_RELEASE)
 static FILE *wav; static uint32_t wav_frames;
 static void wav_close(void) {
     if (!wav) return;
@@ -72,16 +84,23 @@ static void wav_close(void) {
 static void out_frame(int32_t l, int32_t r) {
     if (l > 32767) l = 32767; if (l < -32768) l = -32768; if (r > 32767) r = 32767; if (r < -32768) r = -32768;
     int16_t fr[2] = { (int16_t)l, (int16_t)r };
-    if (rb_w - rb_r < RB_FRAMES) { memcpy(&rb[(rb_w % RB_FRAMES) * 2], fr, 4); rb_w++; }
+    uint32_t w = rb_w;                                 /* only this side writes rb_w */
+    if (w - LOAD_ACQ(rb_r) < RB_FRAMES) { memcpy(&rb[(w % RB_FRAMES) * 2], fr, 4); STORE_REL(rb_w, w + 1); }
     if (wav) { fwrite(fr, 2, 2, wav); wav_frames++; }
 }
 int aica_audio_read(int16_t *dst, int frames) {
+    uint32_t r = rb_r, w = LOAD_ACQ(rb_w);             /* only this side writes rb_r */
     int n = 0;
-    while (n < frames && rb_r != rb_w) { memcpy(dst + 2 * n, &rb[(rb_r % RB_FRAMES) * 2], 4); rb_r++; n++; }
+    while (n < frames && r != w) { memcpy(dst + 2 * n, &rb[(r % RB_FRAMES) * 2], 4); r++; n++; }
+    STORE_REL(rb_r, r);
     return n;
 }
-int aica_audio_available(void) { return (int)(rb_w - rb_r); }
-void aica_audio_skip(int frames) { while (frames-- > 0 && rb_r != rb_w) rb_r++; }
+int aica_audio_available(void) { return (int)(LOAD_ACQ(rb_w) - rb_r); }
+void aica_audio_skip(int frames) {
+    uint32_t r = rb_r, w = LOAD_ACQ(rb_w);
+    while (frames-- > 0 && r != w) r++;
+    STORE_REL(rb_r, r);
+}
 static void wav_open(void) {
     static int tried; if (tried) return; tried = 1;
     const char *p = getenv("DC_WAV"); if (!p) return;
@@ -154,6 +173,12 @@ static void reg_write(uint32_t off, uint32_t v, int size, uint32_t byte_addr) {
     }
 }
 
+/* ---------------- lock shared with the sound thread ---------------- */
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static int threaded;                 /* set once, before the thread starts; read only by the SH-4 side */
+static inline void lk(void)   { if (threaded) pthread_mutex_lock(&lock); }
+static inline void unlk(void) { if (threaded) pthread_mutex_unlock(&lock); }
+
 /* ---------------- SH-4 side ---------------- */
 uint32_t aica_read(uint32_t a, int size) {
     uint32_t v = 0;
@@ -165,7 +190,7 @@ uint32_t aica_read(uint32_t a, int size) {
         return (a & 0xF) == 0 ? t >> 16 : (a & 0xF) == 4 ? t & 0xFFFF : 0;
     }
     if (a < 0x00708000u) {
-        v = reg_read(a);
+        lk(); v = reg_read(a); unlk();
         if (size == 1 && (a & 1)) v >>= 8;
         tr("sh-rd", a & 0x7FFF, v);
     }
@@ -173,10 +198,11 @@ uint32_t aica_read(uint32_t a, int size) {
 }
 void aica_write(uint32_t a, uint32_t v, int size) {
     if (a >= 0x00800000u) { memcpy(aram + (a & 0x1FFFFFu), &v, size); return; }
-    if (a < 0x00708000u) { tr("sh-wr", a & 0x7FFF, v); reg_write(a, v, size, a); }
+    if (a < 0x00708000u) { tr("sh-wr", a & 0x7FFF, v); lk(); reg_write(a, v, size, a); unlk(); }
 }
 
-/* ---------------- ARM7 side ---------------- */
+/* ---------------- ARM7 side ----------------
+ * Called only from arm7_run, which runs with the lock held (or with no thread). */
 uint32_t arm7_read32(uint32_t a) {
     if (a < 0x800000u) { uint32_t v; memcpy(&v, aram + (a & 0x1FFFFC), 4); return v; }
     if (a < 0x808000u) return reg_read(a);
@@ -208,7 +234,6 @@ void arm7_write8(uint32_t a, uint8_t v) {
 /* ---------------- time ---------------- */
 #define SAMPLE_RATE 44100
 #define ARM_PER_SAMPLE 256           /* ~11 M instructions/s: the ARM7 runs at 22.5 MHz with wait states */
-static uint64_t last_ns, frac_ns;
 uint64_t aica_samples;
 
 static void tick_sample(void) {
@@ -228,23 +253,95 @@ static void tick_sample(void) {
     int32_t l, r; synth_sample(&l, &r); out_frame(l, r);
 }
 
-/* called from the CPU poll loop with the host clock; runs the sound side up to "now" */
-void aica_step(uint64_t now_ns) {
-    wav_open();
-    if (!last_ns) { last_ns = now_ns; return; }
-    uint64_t d = now_ns - last_ns + frac_ns;
-    last_ns = now_ns;
-    uint64_t n = d * SAMPLE_RATE / 1000000000ull;
-    frac_ns = d - n * 1000000000ull / SAMPLE_RATE;
-    if (n > SAMPLE_RATE / 20) n = SAMPLE_RATE / 20;   /* never catch up more than 50 ms at once */
+/* Runs the sound side for n samples. With the thread, the lock is taken per sample, so the
+ * SH-4 never waits longer than one sample's worth of ARM7 work for a register. */
+static void run_samples(uint64_t n) {
     for (uint64_t i = 0; i < n; i++) {
+        lk();
         tick_sample();
         if (arm_running) arm7_run(ARM_PER_SAMPLE);
+        unlk();
     }
 }
+/* turns host time into a sample count, keeping the remainder; never more than 50 ms at once */
+static uint64_t samples_due(uint64_t now_ns, uint64_t *last, uint64_t *frac) {
+    if (!*last) { *last = now_ns; return 0; }
+    uint64_t d = now_ns - *last + *frac;
+    *last = now_ns;
+    uint64_t n = d * SAMPLE_RATE / 1000000000ull;
+    *frac = d - n * 1000000000ull / SAMPLE_RATE;
+    if (n > SAMPLE_RATE / 20) n = SAMPLE_RATE / 20;
+    return n;
+}
 
+/* ---------------- sound thread ---------------- */
+extern uint64_t hw_vclock_step;
+static int want_thread = -1;         /* -1: not asked (headless): only DC_SOUND_THREAD=1 turns it on */
+static pthread_t sound_thread;
+static uint64_t heartbeat_ns;        /* last time the game's CPU loop ran (atomic) */
+static int stopping;                 /* atomic */
+
+static uint64_t mono_ns(void) {      /* the thread's own clock: hw_now_ns belongs to the game's CPU */
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+static void *sound_main(void *arg) {
+    (void)arg;
+    uint64_t last = 0, frac = 0;
+    while (!__atomic_load_n(&stopping, __ATOMIC_ACQUIRE)) {
+        uint64_t now = mono_ns();
+        /* the game's loop stopped (app in the background, a long load): stand still, as the
+         * single-thread version did, instead of running ahead and burning battery */
+        int64_t idle = (int64_t)(now - __atomic_load_n(&heartbeat_ns, __ATOMIC_RELAXED));   /* signed: the beat may be newer than now */
+        if (idle > 200000000) {
+            last = 0; frac = 0;
+            struct timespec t = { 0, 5000000 }; nanosleep(&t, NULL);
+            continue;
+        }
+        run_samples(samples_due(now, &last, &frac));
+        struct timespec t = { 0, 1000000 };              /* ~1 ms batches (44 samples) */
+        nanosleep(&t, NULL);
+    }
+    return NULL;
+}
+static void stop_thread(void) {
+    __atomic_store_n(&stopping, 1, __ATOMIC_RELEASE);
+    pthread_join(sound_thread, NULL);
+}
+/* The SDL platform asks for the thread (settings.ini sound_thread, DC_SOUND_THREAD=0 turns it
+ * off). It starts at the first aica_step that is not in deterministic test time. */
+void aica_use_thread(int on) {
+    const char *e = getenv("DC_SOUND_THREAD");
+    want_thread = e ? atoi(e) != 0 : on;
+}
+
+/* called from the CPU poll loop with the host clock; runs the sound side up to "now" */
+static uint64_t last_ns, frac_ns;
+void aica_step(uint64_t now_ns) {
+    wav_open();
+    if (threaded) { __atomic_store_n(&heartbeat_ns, mono_ns(), __ATOMIC_RELAXED); return; }
+    if (want_thread < 0) aica_use_thread(0);
+    if (want_thread && !hw_vclock_step) {
+        __atomic_store_n(&heartbeat_ns, mono_ns(), __ATOMIC_RELAXED);
+        threaded = 1;
+        if (pthread_create(&sound_thread, NULL, sound_main, NULL) == 0) {
+            atexit(stop_thread);
+            fprintf(stderr, "[aica] sound chip running on its own thread\n");
+            return;
+        }
+        threaded = 0;
+        want_thread = 0;
+        fprintf(stderr, "[aica] could not start the sound thread; running it on the game's thread\n");
+    }
+    run_samples(samples_due(now_ns, &last_ns, &frac_ns));
+}
+
+/* also called from the Ctrl+C / SIGTERM handler, which may have interrupted the game's
+ * thread while it held the lock: only try it, never wait */
 void aica_report(void) {
+    int locked = threaded && pthread_mutex_trylock(&lock) == 0;
     fprintf(stderr, "AICA: ARM7 %s, %llu instructions, pc %06X, %llu samples; SCIEB %04X SCIPD %04X MCIEB %04X MCIPD %04X\n",
-            arm_running ? "running" : "in reset", (unsigned long long)arm7_insns, arm.pc,
+            arm_running ? "running" : "in reset", (unsigned long long)__atomic_load_n(&arm7_insns, __ATOMIC_RELAXED), arm.pc,
             (unsigned long long)aica_samples, reg16(R_SCIEB), scipd, reg16(R_MCIEB), mcipd);
+    if (locked) pthread_mutex_unlock(&lock);
 }

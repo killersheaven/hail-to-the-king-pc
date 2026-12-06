@@ -1,4 +1,4 @@
-Evil Dead: Hail to the King - unofficial recompilation, v0.16.0
+Evil Dead: Hail to the King - unofficial recompilation, v0.17.0
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3 (LICENSE.txt)
 
 This folder was built on your computer from your own disc. Start:
@@ -30,6 +30,8 @@ OPTIONS (options.bat, or settings.ini)
   cheats (immortality, unlimited ammo, unlimited chainsaw
   fuel, Damascene blade - all off by default), HD art (an HD font drawn
   while the game runs, and the HD legal screen).
+  settings.ini only: sound_thread = on (default) runs the emulated sound chip
+  on its own CPU core; set it to off if you hear stutter or crackling.
 
 SAVING
   The memory cards are emulated. Save Slot 1 and Save Slot 2 are files in
