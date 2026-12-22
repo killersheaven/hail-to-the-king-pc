@@ -14,6 +14,7 @@ were numbered 1–14, so the first release is 0.14.0.
   from your own disc each time it starts.
 - `build.bat` no longer updates a folder that is a git checkout, which could overwrite commits
   that weren't on GitHub yet.
+- The log now says when a run ended because its window was closed or Escape was pressed.
 
 ## v0.17.0 — pre-release (2026-12-06)
 

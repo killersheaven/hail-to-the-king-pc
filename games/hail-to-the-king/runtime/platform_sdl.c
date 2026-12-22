@@ -427,7 +427,10 @@ void platform_vblank(void) {
     audio_pump();
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_AC_BACK))) exit(0);
+        if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_AC_BACK))) {
+            fprintf(stderr, "[exit] %s\n", e.type == SDL_QUIT ? "window closed" : "Escape or Back pressed");
+            exit(0);
+        }
         if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F11) {
             Uint32 fs = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
             SDL_SetWindowFullscreen(win, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
