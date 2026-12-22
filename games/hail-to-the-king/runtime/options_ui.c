@@ -211,6 +211,8 @@ static void load_docs(void) {
 #include "models.h"
 static model_ent ments[96]; static int nments;
 static model_t *mcur; static int mcur_i = -1; static SDL_Texture *mtex;
+static int m_clip = -1; static Uint32 m_clip_t0;       /* the animation playing (-1: rest pose) */
+static float m_foot[3];                                /* how far the pose has walked from the middle */
 static float m_yaw = 0.6f, m_pitch = 0.12f, m_zoom = 1; static int m_props = 1;
 /* descriptions by appearance (the disc doesn't name them) */
 static const struct { const char *key, *name; } mnames[] = {
@@ -243,7 +245,7 @@ static int mtri_cmp(const void *a, const void *b) { float d = ((const mtri *)a)-
 static void model_select(int i) {
     if (i == mcur_i) return;
     model_free(mcur); mcur = NULL; if (mtex) { SDL_DestroyTexture(mtex); mtex = NULL; }
-    mcur_i = i; m_zoom = 1;
+    mcur_i = i; m_zoom = 1; m_clip = -1; memset(m_foot, 0, sizeof m_foot);
     mcur = model_load(&ments[i]);
     m_props = 0;      /* alternate parts (Ash has 13 hands, one per weapon grip) are hidden until Enter */
     if (mcur && mcur->tex) {
@@ -270,7 +272,7 @@ static void model_draw(float bx, float by, float bw, float bh) {
             float zs = 0;
             for (int c = 0; c < 3; c++) {
                 model_vert *v = &p->v[p->idx[i * 3 + c]];
-                float x = v->p[0] - m->center[0], y = v->p[1] - m->center[1], z = v->p[2] - m->center[2];
+                float x = v->p[0] - m->center[0] - m_foot[0], y = v->p[1] - m->center[1] - m_foot[1], z = v->p[2] - m->center[2] - m_foot[2];
                 float xr = x * cy - z * sy, zr = x * sy + z * cy;              /* turn */
                 float yr = y * cp - zr * sp; zr = y * sp + zr * cp;            /* tilt */
                 float nx = v->n[0] * cy - v->n[2] * sy, nz0 = v->n[0] * sy + v->n[2] * cy;
@@ -300,6 +302,33 @@ static void model_draw(float bx, float by, float bw, float bh) {
     if (SDL_RenderGeometry(khl_renderer(), mtex, sorted, (int)k, NULL, 0) < 0) { static int w; if (!w++) fprintf(stderr, "[models] draw failed: %s\n", SDL_GetError()); }
     { static int once; if (!once++ && getenv("DC_MODELS_DEBUG")) fprintf(stderr, "[models] %zu verts, first at %.1f,%.1f tex %p\n", k, k ? sorted[0].position.x : 0.f, k ? sorted[0].position.y : 0.f, (void *)mtex); }
     SDL_RenderSetClipRect(khl_renderer(), NULL);
+}
+/* keeps a moving pose in the box: follows it across the floor, and up or down only at the
+ * start of an animation (all = 1) or when it goes far, so steps and jumps still show */
+static void model_follow(int all) {
+    float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }; const model_part *b = &mcur->parts[mcur->body];
+    for (int i = 0; i < b->nv; i++) for (int r = 0; r < 3; r++) { float q = b->v[i].p[r]; if (q < lo[r]) lo[r] = q; if (q > hi[r]) hi[r] = q; }
+    float mid[3]; for (int r = 0; r < 3; r++) mid[r] = (lo[r] + hi[r]) / 2 - mcur->center[r];
+    m_foot[0] = mid[0]; m_foot[2] = mid[2];
+    float room = all ? 0 : mcur->radius * 0.6f, d = mid[1] - m_foot[1];
+    if (d > room) m_foot[1] = mid[1] - room; else if (d < -room) m_foot[1] = mid[1] + room;
+}
+/* picks an animation; the pictures come from the clock at the game's 30 a second */
+static void model_clip_set(int c) {
+    if (!mcur) return;
+    m_clip = c < -1 ? mcur->nclips - 1 : c >= mcur->nclips ? -1 : c;
+    m_clip_t0 = SDL_GetTicks(); memset(m_foot, 0, sizeof m_foot);
+    model_pose(mcur, m_clip, 0);
+    if (m_clip >= 0) model_follow(1);
+}
+static void model_animate(void) {
+    if (!mcur || m_clip < 0) return;
+    const model_clip *k = &mcur->clips[m_clip];
+    const char *hold = getenv("DC_MODEL_FRAME");               /* test hook: hold one frame */
+    float t = hold ? (float)atof(hold) : fmodf((float)(SDL_GetTicks() - m_clip_t0) * 0.030f, (float)k->frames);
+    if (t > (float)(k->frames - 1)) t = (float)(k->frames - 1);
+    model_pose(mcur, m_clip, t);
+    model_follow(0);
 }
 /* ---- cutscenes: the disc's Sofdec movies (sfd.c) ---- */
 #include "third_party/pl_mpeg.h"
@@ -522,6 +551,8 @@ static int models_frame(const khl_input *in) {
         if (now - idle_since > 2500) m_yaw += 0.006f;                 /* turn slowly when left alone */
     }
     if (in->act) m_props = !m_props;
+    if (in->tab) model_clip_set(m_clip + in->tab);
+    model_animate();
     khl_header("Models", "Read from your disc");
     for (i = 0; i < VIS && models_top + i < nments; i++) {
         float y = 150 + i * 34; int on = models_sel == models_top + i;
@@ -536,8 +567,13 @@ static int models_frame(const khl_input *in) {
         for (i = 0; i < mcur->nparts; i++) if (i == mcur->body || m_props || mcur->parts[i].primary) tris += mcur->parts[i].nt;
         snprintf(info, sizeof info, "%s  -  %d triangles%s", ments[models_sel].file, tris, mcur->nparts > 1 ? (m_props ? "  -  all parts" : "") : "");
         khl_text(KHL_SMALL, 920, 650, KHL_RIGHT, 0x8A847C, info);
+        if (mcur->nclips) {
+            if (m_clip < 0) snprintf(info, sizeof info, "Rest pose  -  %d animations", mcur->nclips);
+            else snprintf(info, sizeof info, "Animation %d of %d", m_clip + 1, mcur->nclips);
+            khl_text(KHL_SMALL, 400, 145, KHL_LEFT, 0xD8D2C8, info);
+        }
     } else khl_text(KHL_NORMAL, 660, 400, KHL_CENTRE, 0x8A847C, "Couldn't read this one");
-    khl_keys_line("Left/Right, drag: turn   +/-, wheel: zoom   Enter: all parts   Esc: back");
+    khl_keys_line("Tab, LB / RB: animation   Left/Right, drag: turn   +/-, wheel: zoom   Enter: all parts   Esc: back");
     return 0;
 }
 
@@ -548,12 +584,12 @@ static const khl_extra extras[] = {
       movies_count, movies_item, NULL, movies_run, 3, "Played from your disc", "Enter / A: play     Esc / B: back (also stops a movie)", NULL, NULL },
     { "Rooms", "Look around the pre-rendered rooms and menu screens, one camera at a time.", KHL_WORKS, NULL, NULL,
       rooms_count, rooms_item, NULL, rooms_run, 3, "Backgrounds from your disc, by area", "Enter / A: open     Esc / B: back", NULL, NULL },
-    { "Models", "Turn and inspect the game's characters, read from your disc.", KHL_PARTIAL, "Partly: 35 characters, rest pose only (no animations yet).", NULL,
+    { "Models", "Turn and inspect the game's characters, and their animations, read from your disc.", KHL_WORKS, NULL, NULL,
       models_count, NULL, NULL, NULL, 0, NULL, NULL, models_enter, models_frame },
 };
 
 #ifndef HTTK_VERSION
-#define HTTK_VERSION "0.17.0"
+#define HTTK_VERSION "0.18.0"
 #endif
 static const char *about_text =
     "Evil Dead: Hail to the King (Dreamcast, 2000) by Heavy Iron Studios and THQ, "
