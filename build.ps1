@@ -7,9 +7,13 @@
 #      (Android: an .apk in the android-build folder, for your phone).
 # -Android -SelfBuilding (build-android-oneclick.bat) skips the disc steps and makes the
 # self-building Android app, which holds no game code and translates the disc on the device.
+# -OneClick (build-oneclick.bat) does the same for Windows: a small program that holds no game
+# code and prepares the game from the player's disc each time it starts, in the oneclick-build folder.
 # Nothing from the game is downloaded or included in this project.
-param([string]$Cue, [switch]$Android, [switch]$SelfBuilding)
+param([string]$Cue, [switch]$Android, [switch]$SelfBuilding, [switch]$OneClick)
 if ($SelfBuilding) { $Android = $true }
+if ($Android) { $OneClick = $false }
+$NoDisc = $SelfBuilding -or $OneClick
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'          # makes Invoke-WebRequest much faster
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -17,7 +21,7 @@ $ProgressPreference = 'SilentlyContinue'          # makes Invoke-WebRequest much
 $Root  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Game  = Join-Path $Root 'games\hail-to-the-king'
 $Tools = Join-Path $Root '.tools'
-$Out   = Join-Path $Root $(if ($Android) { 'android-build' } else { 'pc-build' })
+$Out   = Join-Path $Root $(if ($Android) { 'android-build' } elseif ($OneClick) { 'oneclick-build' } else { 'pc-build' })
 New-Item -ItemType Directory -Force -Path $Tools | Out-Null
 
 # ---------- 0. keep this folder up to date (only where it's switched on) ----------
@@ -25,9 +29,12 @@ New-Item -ItemType Directory -Force -Path $Tools | Out-Null
 # build the latest code: each build first downloads the main branch from GitHub and copies it
 # over this folder, then starts the updated build script. Your disc, settings, saves, tools and
 # builds are not part of the download, so they stay. Folders without the file (release
-# downloads) never change on their own. HTTK_SYNCED stops the restarted script syncing again.
+# downloads) never change on their own, and neither does a git checkout (it may hold commits
+# that aren't on GitHub yet). HTTK_SYNCED stops the restarted script syncing again.
 $SyncFlag = Join-Path $Root '.sync-from-github'
-if ((Test-Path $SyncFlag) -and -not $env:HTTK_SYNCED) {
+if ((Test-Path $SyncFlag) -and (Test-Path (Join-Path $Root '.git'))) {
+    Write-Host 'This folder is a git checkout, so it is not updated automatically (that would overwrite local work). Use git pull.' -ForegroundColor Yellow
+} elseif ((Test-Path $SyncFlag) -and -not $env:HTTK_SYNCED) {
     Write-Host ""; Write-Host "== 0/5  Updating this folder to the latest code on GitHub" -ForegroundColor Cyan
     $zip = Join-Path $Tools 'main.zip'; $tmp = Join-Path $Tools 'main-src'
     try {
@@ -43,6 +50,7 @@ if ((Test-Path $SyncFlag) -and -not $env:HTTK_SYNCED) {
         if ($Cue) { $again += @('-Cue', $Cue) }
         if ($Android) { $again += '-Android' }
         if ($SelfBuilding) { $again += '-SelfBuilding' }
+        if ($OneClick) { $again += '-OneClick' }
         & powershell @again
         exit $LASTEXITCODE
     } catch {
@@ -66,14 +74,14 @@ function Reset-IfMoved($dir) {
 }
 
 # ---------- 1. the disc ----------
-Step 1 $(if ($SelfBuilding) { 'Self-building app: no disc needed here (the device reads it)' } else { 'Finding your disc' })
-if (-not $Cue -and -not $SelfBuilding) {
+Step 1 $(if ($SelfBuilding) { 'Self-building app: no disc needed here (the device reads it)' } elseif ($OneClick) { 'One-click program: no disc needed here (it asks for the disc when it starts)' } else { 'Finding your disc' })
+if (-not $Cue -and -not $NoDisc) {
     $near = @($Root, (Split-Path $Root -Parent)) | Where-Object { $_ } |
             ForEach-Object { Get-ChildItem -Path $_ -Filter *.cue -Recurse -Depth 2 -ErrorAction SilentlyContinue } |
             Where-Object { $_.Name -like '*Hail to the King*' } | Select-Object -First 1
     if ($near) { $Cue = $near.FullName; Write-Host "Found $Cue" }
 }
-if (-not $Cue -and -not $SelfBuilding) {
+if (-not $Cue -and -not $NoDisc) {
     Add-Type -AssemblyName System.Windows.Forms
     $dlg = New-Object System.Windows.Forms.OpenFileDialog
     $dlg.Title = 'Pick your Evil Dead: Hail to the King disc (.cue)'
@@ -81,7 +89,7 @@ if (-not $Cue -and -not $SelfBuilding) {
     if ($dlg.ShowDialog() -ne 'OK') { throw 'No disc picked.' }
     $Cue = $dlg.FileName
 }
-if (-not $SelfBuilding) { $Cue = (Resolve-Path $Cue).Path }
+if (-not $NoDisc) { $Cue = (Resolve-Path $Cue).Path }
 
 # ---------- 2. build tools ----------
 Step 2 $(if ($Android) { 'Getting the build tools, Java and Android tools (first time only, about 3 GB)' } else { 'Getting the build tools (first time only)' })
@@ -146,7 +154,7 @@ else {
 }
 
 # ---------- 3. program from the disc -> C ----------
-if (-not $SelfBuilding) {
+if (-not $NoDisc) {
     Step 3 'Reading the game program from your disc'
     & $py (Join-Path $Game 'tools\extract_disc.py') $Cue (Join-Path $Game 'orig')
     if ($LASTEXITCODE -ne 0) { throw 'Could not read the disc.' }
@@ -232,13 +240,13 @@ if ($Android) {
 }
 
 # ---------- 5. compile + package ----------
-Step 5 'Compiling (10-20 minutes the first time)'
+Step 5 $(if ($OneClick) { 'Compiling (a minute or two)' } else { 'Compiling (10-20 minutes the first time)' })
 $env:PATH = "$llvm\bin;$(Split-Path $ninja);$env:PATH"
-$bdir = Join-Path $Game 'build\win'
+$bdir = Join-Path $Game $(if ($OneClick) { 'build\win-oneclick' } else { 'build\win' })
 Reset-IfMoved $bdir
 $cc = (Join-Path $llvm 'bin\x86_64-w64-mingw32-clang.exe') -replace '\\', '/'
 & $cmake -S $Game -B $bdir -G Ninja "-DCMAKE_MAKE_PROGRAM=$($ninja -replace '\\','/')" "-DCMAKE_C_COMPILER=$cc" `
-    -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sdl "-DEXT_INC=$(($sdl + '\include') -replace '\\','/')" `
+    -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sdl "-DJIT=$(if ($OneClick) { 'ON' } else { 'OFF' })" "-DEXT_INC=$(($sdl + '\include') -replace '\\','/')" `
     "-DSDL2_LIB=$(($sdl + '\lib\libSDL2.dll.a') -replace '\\','/')" -DCMAKE_EXE_LINKER_FLAGS=-static
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
 & $ninja -C $bdir
@@ -247,10 +255,20 @@ if ($LASTEXITCODE -ne 0) { throw 'Compiling failed.' }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 Copy-Item (Join-Path $bdir 'hail-to-the-king.exe') $Out -Force
 Copy-Item (Join-Path $sdl 'bin\SDL2.dll') $Out -Force
-Copy-Item (Join-Path $Game 'dist\README.txt') $Out -Force
+Copy-Item (Join-Path $Game $(if ($OneClick) { 'dist\README-oneclick.txt' } else { 'dist\README.txt' })) (Join-Path $Out 'README.txt') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $Out 'textures') | Out-Null
 Copy-Item (Join-Path $Game 'textures\*') (Join-Path $Out 'textures') -Recurse -Force
 Copy-Item (Join-Path $Root 'LICENSE') (Join-Path $Out 'LICENSE.txt') -Force
+if ($OneClick) {
+    # what a program handed to other people has to carry: the licences of what's inside it
+    Copy-Item (Join-Path $Root 'THIRD_PARTY.md') (Join-Path $Out 'THIRD_PARTY.txt') -Force
+    Copy-Item (Join-Path $Game 'third_party\tinycc\COPYING') (Join-Path $Out 'LICENSE-TinyCC.txt') -Force
+    Copy-Item (Join-Path $Game 'tools\fontpack\OFL.txt') (Join-Path $Out 'LICENSE-CourierPrime.txt') -Force
+    Copy-Item (Join-Path $Game 'tools\fontpack\EBGaramond-OFL.txt') (Join-Path $Out 'LICENSE-EBGaramond.txt') -Force
+    Write-Host ""
+    Write-Host "Done. The program is in $Out - start hail-to-the-king.exe and pick your disc." -ForegroundColor Green
+    return
+}
 $bats = @{ 'play.bat' = ''; 'options.bat' = ' --options'; 'launcher.bat' = ' --launcher' }
 # The disc path is written relative to pc-build when the disc sits in or next to this
 # folder, so the game keeps working if the whole folder is moved to another drive.
