@@ -12,6 +12,10 @@ can be shared is everything around it: the recompiler that does the translating,
 that plays the part of the Dreamcast hardware. So the release is a kit, and the last step,
 turning your copy of the game into a PC program, happens on your machine.
 
+The one-click program (`build-oneclick.bat`) is the exception that keeps to the rule: it's an .exe,
+but it holds only this project's code and a small compiler. It translates and compiles the game
+from your disc, in memory, each time it starts.
+
 ## What's in the download
 
 | Folder or file | What it is |
@@ -109,8 +113,10 @@ used a new folder.
 | Documents viewer | Works |
 | F8 model capture, F12 screenshots | Works |
 | HD art: HD font and legal screen | Works (the title screen keeps its original art) |
-| Cutscene viewer | Partly: the 56 Sofdec movies play; the 62 AVI movies don't yet |
-| Model viewer | Partly: 35 characters in their rest pose; no animations yet |
+| Cutscene viewer (all 56 movies) | Works |
+| Room viewer (62 banks of pre-rendered backgrounds) | Works |
+| Model viewer (35 characters, with animations) | Works |
+| One-click Windows program (`build-oneclick.bat`) | Works; new, tested on one PC |
 | Android app (`build-android.bat` / `build-android.sh`, controller only) | Works (tested on a Retroid Pocket NOVA handheld) |
 | Self-building Android app (`build-android-oneclick.bat`) | Experimental: runs, but several times slower than the PC-built app |
 | Save slots 7–8 | Won't work: the game never checks the fourth controller port |

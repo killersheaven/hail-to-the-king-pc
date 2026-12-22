@@ -1,8 +1,8 @@
-Evil Dead: Hail to the King - unofficial recompilation, v0.17.0
+Evil Dead: Hail to the King - unofficial recompilation, v0.18.0
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3 (LICENSE.txt)
 
 This folder was built on your computer from your own disc. Start:
-  launcher.bat   Play, Options and Extras (documents, cutscenes, models)
+  launcher.bat   Play, Options and Extras (documents, cutscenes, rooms, models)
   play.bat       straight into the game
   options.bat    the launcher, opened straight on Options
 The disc image you built from must stay where it is: the game reads it while
@@ -43,11 +43,12 @@ SAVING
 
 EXTRAS (launcher.bat)
   Documents: all 17 notes, journals and Necronomicon pages, read from the disc.
-  Cutscenes (partly): the 56 Sofdec movies, picture and sound. The 62 AVI
-  movies don't play yet.
-  Models (partly): 35 characters and creatures in their rest pose, no
-  animations yet; turn with the arrows / mouse / right stick, zoom with
-  +/- / wheel / triggers.
+  Cutscenes: the game's 56 movies, picture and sound.
+  Rooms: the pre-rendered backgrounds of 62 areas and menus, one camera at a
+  time (Left / Right for the next one).
+  Models: 35 characters and creatures with their animations (Tab, or LB / RB
+  on a controller, picks one); turn with the arrows / mouse / right stick,
+  zoom with +/- / wheel / triggers.
 
 KNOWN GAPS
   Save slots 7-8 stay greyed out. The

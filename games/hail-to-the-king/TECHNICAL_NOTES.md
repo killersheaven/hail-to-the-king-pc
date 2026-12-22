@@ -6,7 +6,7 @@ Notes on the game and on how this port works. File and RAM addresses are for the
 
 - **SDK:** Sega Katana (not Windows CE). `IP.BIN` says `SEGAKATANA`; build stamp "DC build: Dec 11 2000".
 - **Compiler (from LNK.TMP):** Hitachi-mode GCC, `-m4-single-only -ml -O2 -ffast-math` → FPU almost always single precision.
-- **Libraries linked (LNK.SUB):** Shinobi (system), Kamui2 (graphics), CRI Middleware (Sofdec video, ADX, `sg_mw2k2`, `sg_sd2`), Audio64 (sound), Duck TrueMotion (`.AVI` cutscenes), `sh4nlfzz` math.
+- **Libraries linked (LNK.SUB):** Shinobi (system), Kamui2 (graphics), CRI Middleware (Sofdec video, ADX, `sg_mw2k2`, `sg_sd2`), Audio64 (sound), Duck TrueMotion (`.AVI` room backgrounds, section 14), `sh4nlfzz` math.
 - **Game source modules:** cross-platform engine `x*.o`, Dreamcast layer `dc*.o`, script interpreter `J*.o` (`JInterpr`, `JThread`, …), `My*.o` (file/DMA/IRQ).
 - **Memory:** loads at `0x8C010000`; entry stub sets CCR then jumps to `0x8C05BEF8`. Code ≈ `0x8C010000–0x8C0BE000`; CRI middleware first, game ≈ `0x8C05D000–0x8C0A5000`, Audio64 ≈ `0x8C0A5E00–0x8C0AE...`.
 - **BIOS vectors used:** `0x8C0000B0` sysinfo, `B4` font, `B8` flash, `BC` GD-ROM (stubs at `0x8C0AF20C+`, r7 = function, r6 = super), `E0` system (r4=1 → exit to BIOS menu).
@@ -32,7 +32,7 @@ Debug aids: `DC_TRAP_ROM=1` (SIGTRAP on BIOS-ROM reads, run under gdb), `DC_DUMP
 - **.DC container**: 0x14: data size, 0x14: count at +20, chunk table at 0x18 of {u32 type, u32 flag (1 = VRAM texture block), u32 offset, u32 size}. type = (kind<<23) | (object<<12) | extra. Ash = object 0x24 in AZ00/AZ01/BZ01: kind 0 = mesh, 1 = skeleton, 2 = ?, 3 = animations (58).
 - **Mesh chunk**: u32 nparts, nparts u32 offsets; part = {0, nv, nv, ntri} + nv*(x,y,z,u,v f32) + nv*normal(3 f32) + nv*u16 bone + ntri*3 u16 indices. Vertices are bone-local. Part 0 = body; Ash's parts 1-13 are alternate hands (bones 6/7, 9/10).
 - **Skeleton chunk**: u32 type, u32 nbones, u32 ?, then per bone 4x4 local matrix (16 f32) + translation (3 f32) + i32 parent. Bind world = L (with row 3 = translation) * world[parent]. Rebuilds Ash in T-pose correctly (tools/models/dcmodel.py).
-- Open: which flag-1 texture chunk / TCW each mesh uses; other object kinds (enemies) may use other kind numbers; animation format.
+- Open: which flag-1 texture chunk / TCW each mesh uses. Animations: section 15.
 - **Textures** (flag-1 chunks): 16-byte prefix (first word = table type) + PVRT block (pixel fmt byte 8: 0 1555, 1 565, 2 4444, 3 YUV422; data fmt byte 9: 1 twiddled, 9 rectangle, 13 twiddled rectangle). A character's texture = the flag-1 chunk with the same object number. Formats seen: YUV rect (109), YUV twiddled (26), 1555 tw-rect (21), 4444 tw-rect (2).
 - **Character rule** (models.c `models_scan`): mesh chunk with kind even and extra = 0, skeleton at type + (1<<23), and a texture with the same object -> 35 characters across the disc (most in AZ00.DC). Kind 22 meshes (0xB...) are small multi-quad things (HUD/effects?), not characters.
 - **Build 14**: launcher Extras > Models (models.c + options_ui.c, SDL_RenderGeometry, painter-sorted, UVs shifted into 0..1 per triangle since SDL can't repeat). Names are descriptions by look (mnames table). Alternate parts (Ash's 13 hands) hidden except the first per bone set; Enter shows all.
@@ -195,3 +195,37 @@ First end-to-end Android build, from the Redump disc, in a Linux container with
   ThreadSanitizer stalling sound under its slowdown).
 - Deterministic runs (`DC_VCLOCK`) and the headless build keep stepping the sound side from the
   game's poll loop, so RAM-dump comparisons between builds still work.
+
+## 14. The .AVI files are room backgrounds (2026-12-21)
+
+- The 62 `.AVI` files (320x240, fourcc `TM2X`, no sound track) are not cutscenes. Each is a bank of
+  the pre-rendered backgrounds of one area or menu, one short loop per camera, end to end. Static
+  cameras repeat one picture; others animate fog or torches. `AA01.AVI` and `BB01.AVI` hold the
+  TrueMotion / Sofdec licence card.
+- Loops start on multiples of 15 pictures in the banks looked at. Nothing found in the file marks
+  them, so `options_ui.c` splits on change: share of pixels whose green moves by more than 8. Over the
+  whole disc no step falls between 11.9% (within a loop) and 14.2% (new camera); the cut is at 13%.
+- **TM2X frame:** chunks of be32 tag `0xA00001tt`, be32 size, payload. `06` picture (starts with be32
+  size - 4, which also seeds the XOR key of the later set-up chunks), `15` header, `09` tile width,
+  `02` delta tables, `0B` block shapes, `0A` codebook (256 entries of up to 8 symbols: fixed-width
+  codes for variable-length strings). Details in `runtime/tm2x.c`.
+- The 25-row block-shape table is in the game's own decoder, `1ST_READ.BIN` offset `0xAFDF8` (i32).
+- Every picture on this disc is a key picture. The decoder's motion copy is therefore untested on real data.
+- Checked: all 62 files give exactly the picture count in their headers with none damaged, and 720 runs
+  on corrupted files, with guard pages, had no bad memory access. Not compared bit for bit with
+  the game's own decoder output.
+- The format was learned from a description of NihAV's TM2X decoder; the code here is our own.
+
+## 15. Character animations (2026-12-21)
+
+- Chunk type = the mesh's + (3 << 23), with a non-zero low 12 bits. u32 count, u32 offsets, clips.
+- **Clip:** 40-byte header (u16 at 20: frames, bones, events A, events B), then one f32 per frame for
+  each curve: root position x, y, z, then rotation x, y, z in degrees for each bone, then 36 bytes per
+  event A and 20 per event B (contents not decoded). This gives the exact size of all 2,034 character
+  clips on the disc, and the bone count always matches the skeleton.
+- **Pose:** local = Rx * Ry * Rz * rest matrix (row vectors), the root's translation replaced by the
+  curve. Order chosen by which one holds the lowest bone steadiest over 24 clips each of Ash and the
+  skeleton (y-x-z is as good for Ash, x-y-z clearly best for the skeleton), and by eye.
+- Ash has 58 clips in AZ01.DC and 47 in AZ00.DC, the copy the viewer shows. 30 frames a second is assumed.
+- Findings in sections 14 and 15 still need checking against The Cutting Room Floor: its page could not
+  be read on 2026-12-21.

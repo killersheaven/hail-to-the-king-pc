@@ -7,7 +7,7 @@ a reimplementation of the Dreamcast's graphics, sound and controller hardware.
 **No game data is included.** You build the game on your own computer from your own disc image,
 and it reads everything (models, sound, movies) from that disc while it runs.
 
-Current version: **v0.17.0** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v0.18.0** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## What you get
 
@@ -17,8 +17,9 @@ Current version: **v0.17.0** — see [CHANGELOG.md](CHANGELOG.md).
 - Memory-card saves as **save slots** (no VMU or block talk): two slots of eight saves each (six slots optional)
 - A **launcher** with Extras:
   - **Documents**: all 17 notes, journals and Necronomicon pages
-  - **Cutscenes**: the game's 56 Sofdec movies with sound (*partial: the 62 AVI movies don't play yet*)
-  - **Models**: 35 characters and creatures, read straight from the disc's data files (*partial: rest pose only*)
+  - **Cutscenes**: all 56 of the game's movies, with sound
+  - **Rooms**: the pre-rendered backgrounds of 62 areas and menus, one camera at a time
+  - **Models**: 35 characters and creatures with their animations, read straight from the disc's data files
 - **F8 model capture**: saves the 3D models on screen as OBJ + textures
 - An HD font, drawn while the game runs from Courier Prime (no game art is stored), and the start-up legal screen redrawn in high resolution with the port's credit line
 - Optional testing cheats (immortality, unlimited ammo and fuel, Damascene blade)
@@ -37,6 +38,13 @@ New here? [How the release works](HOW-THE-RELEASE-WORKS.md) explains what you do
 2. Double-click **`build.bat`**. It looks for your disc's `.cue` next to the project and asks you to pick it if it can't find it.
 3. The first run downloads the build tools into a `.tools` folder (llvm-mingw, CMake, Ninja, an embedded Python and SDL2 — about 400 MB, from their official release pages), reads the program from your disc, translates it to C and compiles it.
 4. When it says **Done**, open the new `pc-build` folder and start **`launcher.bat`**.
+
+## One-click program (Windows)
+
+**`build-oneclick.bat`** makes a small program (`oneclick-build/`) that needs no disc to build and
+holds no game code. It asks for your disc on its first start, then prepares the game from it at
+every start, in a couple of seconds. It is slower than the `build.bat` version, but holds full speed
+on an ordinary PC in the scenes tested so far.
 
 ## Building on Linux
 
@@ -78,7 +86,7 @@ for the details and for undocumented findings about the game (data formats, RAM 
 
 ## Status and known gaps
 
-The game boots, plays, saves and loads. Not done yet: the disc's AVI (TrueMotion) movies, model animations, and touch controls on Android. The full
+The game boots, plays, saves and loads. Not done yet: touch controls on Android. The full
 list is in [How the release works](HOW-THE-RELEASE-WORKS.md#what-works-in-this-version).
 
 ## Legal

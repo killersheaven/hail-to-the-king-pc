@@ -4,7 +4,18 @@ Version numbers: `0.<build>.<fix>` until the game runs stably on Windows, Linux 
 and is fully polished, which will be 1.0.0. The test builds before the first public release
 were numbered 1–14, so the first release is 0.14.0.
 
-## v0.17.0 — (unreleased)
+## v0.18.0 — (unreleased)
+
+- New in Extras: **Rooms**, the game's pre-rendered backgrounds, one camera at a time. They come
+  from the disc's 62 `.AVI` files (Duck TrueMotion 2X), which earlier notes listed as movies that
+  didn't play. They aren't movies, so Cutscenes was already complete with its 56.
+- Models play their animations: Tab, or LB / RB on a controller, picks one.
+- New `build-oneclick.bat`: a Windows program with no game code inside that prepares the game
+  from your own disc each time it starts.
+- `build.bat` no longer updates a folder that is a git checkout, which could overwrite commits
+  that weren't on GitHub yet.
+
+## v0.17.0 — pre-release (2026-12-06)
 
 Hail to the King now runs on Windows, Linux and Android (tested on a Retroid Pocket NOVA
 handheld). 1.0 is kept for a fully polished release. Known gaps are unchanged: the AVI movies, model animations in the
