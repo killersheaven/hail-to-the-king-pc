@@ -122,7 +122,7 @@ used a new folder.
 | Save slots 7–8 | Won't work: the game never checks the fourth controller port |
 | Sound chip on its own CPU core (`sound_thread` in `settings.ini`) | Works, on by default |
 | Sound reverb (the chip's effect processor) | Emulated; the game hasn't used it in the areas tested so far |
-| Android touch controls | Not yet |
+| Touch controls (Android, PC touch screens): d-pad, A B X Y, L / R, Start | Works; new in 0.18.0, tested on PC with simulated touches, not yet on a phone |
 
 The options window shows the same thing: hover over an option or an Extras item and its status
 appears under the description, and unfinished ones carry a **PARTIAL** or **NOT YET** tag.

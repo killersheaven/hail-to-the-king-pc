@@ -131,3 +131,24 @@ uint32_t *hdfont_build(const uint32_t *px, const uint8_t *icons4x) {
     }
     return out;
 }
+
+/* One Courier Prime glyph as an alpha bitmap, px pixels per em (for the touch-control labels).
+ * Free with free(). xoff and yoff place it relative to the pen position on the baseline. */
+unsigned char *hdfont_glyph(int codepoint, float px, int *w, int *h, int *xoff, int *yoff) {
+    static stbtt_fontinfo f; static int ready;
+    if (!ready) { if (!stbtt_InitFont(&f, courierprime_ttf, stbtt_GetFontOffsetForIndex(courierprime_ttf, 0))) return NULL; ready = 1; }
+    float sc = stbtt_ScaleForMappingEmToPixels(&f, px);
+    unsigned char *bm = stbtt_GetCodepointBitmap(&f, sc, sc, codepoint, w, h, xoff, yoff);
+    if (!bm) return NULL;
+    unsigned char *out = malloc((size_t)*w * *h + 1);
+    if (out) memcpy(out, bm, (size_t)*w * *h);
+    stbtt_FreeBitmap(bm, NULL);
+    return out;
+}
+/* advance width of a glyph in pixels at px pixels per em */
+float hdfont_advance(int codepoint, float px) {
+    stbtt_fontinfo f;
+    if (!stbtt_InitFont(&f, courierprime_ttf, stbtt_GetFontOffsetForIndex(courierprime_ttf, 0))) return px * 0.6f;
+    int adv, lsb; stbtt_GetCodepointHMetrics(&f, codepoint, &adv, &lsb);
+    return adv * stbtt_ScaleForMappingEmToPixels(&f, px);
+}

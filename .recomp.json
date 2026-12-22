@@ -27,5 +27,5 @@
       "url": "https://github.com/killersheaven/hail-to-the-king-pc/releases"
     }
   ],
-  "notes": "Boots, plays and saves start to finish on Windows, Linux and Android. Needs your own Redump-style .cue/.bin of the USA disc. Known gap: no touch controls on Android."
+  "notes": "Boots, plays and saves start to finish on Windows, Linux and Android. Needs your own Redump-style .cue/.bin of the USA disc. Touch controls on Android are new in 0.18.0 and not yet tried on a phone."
 }

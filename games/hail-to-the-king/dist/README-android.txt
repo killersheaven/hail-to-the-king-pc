@@ -14,8 +14,10 @@ There are two versions of the app. They install side by side, so you can keep bo
 
 Both need:
   - a 64-bit Android phone or handheld, Android 7 or newer (12+ recommended)
-  - a game controller (Bluetooth or USB: Xbox, PlayStation, Switch Pro, or a
-    handheld's built-in controls). There are no touch controls yet.
+  - the on-screen touch controls, or a game controller (Bluetooth or USB: Xbox,
+    PlayStation, Switch Pro, or a handheld's built-in controls). The touch pad
+    shows when you touch the screen and hides when you use a controller;
+    "touch_controls" in settings.ini (or Options > Controls) sets auto, on or off.
   - about 1 GB free for the disc image
 
 1. INSTALL THE APP

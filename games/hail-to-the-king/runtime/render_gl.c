@@ -882,3 +882,53 @@ int render_gl_splash_frame(float a, int win_w, int win_h) {
     return 1;
 }
 
+
+/* An overlay over the presented picture (the touch controls, touch.c): rgba is premultiplied,
+ * top row first, stretched over the whole window. Uploaded only when dirty; NULL draws nothing. */
+void render_gl_overlay(const uint8_t *rgba, int ow, int oh, int dirty, int win_w, int win_h) {
+    static GLuint oprog, ovao, otex; static GLint u_otex;
+    if (!rgba || ow <= 0 || oh <= 0) return;
+    if (!oprog) {
+        static const char *ovs =
+            "out vec2 t;\n"
+            "void main() { vec2 p = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));\n"
+            "  t = vec2(p.x, 1.0 - p.y); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }\n";
+        static const char *ofs =
+            "precision mediump float;\n"
+            "in vec2 t; uniform sampler2D tex; out vec4 o;\n"
+            "void main() { o = texture(tex, t); }\n";
+        oprog = p_glCreateProgram();
+        p_glAttachShader(oprog, compile(GL_VERTEX_SHADER, ovs));
+        p_glAttachShader(oprog, compile(GL_FRAGMENT_SHADER, ofs));
+        p_glLinkProgram(oprog);
+        GLint lk; p_glGetProgramiv(oprog, GL_LINK_STATUS, &lk);
+        if (!lk) { char log[1024]; p_glGetProgramInfoLog(oprog, sizeof log, NULL, log); fprintf(stderr, "[gl] overlay link: %s\n", log); }
+        u_otex = p_glGetUniformLocation(oprog, "tex");
+        p_glGenVertexArrays(1, &ovao);
+        p_glGenTextures(1, &otex);
+        p_glBindTexture(GL_TEXTURE_2D, otex);
+        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); p_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        dirty = 1;
+    }
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glBindTexture(GL_TEXTURE_2D, otex);
+    if (dirty) { p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4); p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ow, oh, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba); }
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p_glViewport(0, 0, win_w, win_h);
+    p_glDisable(GL_DEPTH_TEST); p_glDisable(GL_CULL_FACE); p_glDisable(GL_SCISSOR_TEST);
+    p_glEnable(GL_BLEND); p_glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    p_glUseProgram(oprog); p_glUniform1i(u_otex, 0);
+    p_glBindVertexArray(ovao);
+    p_glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    p_glBindVertexArray(vao);
+    p_glUseProgram(prog);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}
+/* the window as shown (after render_gl_present and the overlay), rows bottom-up; for tests */
+void render_gl_read_window(uint8_t *rgba, int w, int h) {
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    p_glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    for (size_t i = 3; i < (size_t)w * h * 4; i += 4) rgba[i] = 255;
+    p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+}

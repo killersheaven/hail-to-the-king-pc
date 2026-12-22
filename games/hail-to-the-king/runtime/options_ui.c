@@ -29,7 +29,7 @@ static SDL_Texture *ui_load_png(SDL_Renderer *r, const char *path, int *w, int *
 
 /* ---- the options ---- */
 enum { R_DISPLAY, R_MONITOR, R_WINDOW, R_RENDER, R_ASPECT, R_FILTER, R_HD, R_UI, R_PROMPTS,
-       R_KEYS, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, NROWS };
+       R_KEYS, R_TOUCH, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, NROWS };
 static const khl_row rows_display[] = {
     { "Display", "Fullscreen uses your monitor's own resolution.\nWindowed opens a resizable window (F11 switches in game).", KHL_ROW_CHOICE, R_DISPLAY, 0 },
     { "Monitor", "Which monitor to use for fullscreen.", KHL_ROW_CHOICE, R_MONITOR, 0 },
@@ -43,6 +43,7 @@ static const khl_row rows_display[] = {
 static const khl_row rows_controls[] = {
     { "Keyboard controls", "Choose which keys act as the Dreamcast pad's buttons.\nPress Enter to change them.", KHL_ROW_BINDS, R_KEYS, 0 },
     { "Button prompts", "Which controller's buttons the menus show. Buttons are\nmatched by position: the bottom button is the 'A' button.", KHL_ROW_CHOICE, R_PROMPTS, 0 },
+    { "Touch controls", "An on-screen pad for touch screens. Auto shows it when you\ntouch the screen and hides it when you use a controller.", KHL_ROW_CHOICE, R_TOUCH, 0 },
 };
 static const khl_row rows_cheats[] = {
     { "Immortality", "Testing aid: Ash's health stays full.", KHL_ROW_CHOICE, R_IMMORTAL, 0 },
@@ -64,6 +65,7 @@ static void row_status(int r, int *lvl, const char **text) {
     if (r == R_DISPLAY || r == R_MONITOR || r == R_WINDOW) { *lvl = KHL_PC_ONLY; *text = "PC only: on Android the game always fills the screen."; return; }
     if (r == R_ASPECT) { *text = "Works: 4:3 puts black bars at the sides of a wide phone screen."; return; }
 #endif
+    if (r == R_TOUCH) { *text = "Works: d-pad, A B X Y, L and R triggers, Start. Labels follow Button prompts."; return; }
     if (r == R_HD) *text = "Works: HD font and legal screen. The title screen keeps its original art.";
     else if (r >= R_IMMORTAL) *text = "Works (testing aid).";
 }
@@ -72,6 +74,7 @@ static const char *aspect_names[2] = { "4:3 (original)", "Stretch to fill" };
 static const char *filter_names[2] = { "Smooth (original)", "Sharp pixels" };
 static const char *onoff_names[2] = { "On", "Off" };
 static const char *ui_names[3] = { "Off", "Text only", "All menu art" };
+static const char *touch_names[3] = { "Off", "On", "Auto" };
 static const char *prompt_label[4] = { "Dreamcast", "Xbox", "PlayStation", "Nintendo Switch" };
 static const int win_sizes[][2] = { {960, 720}, {1280, 960}, {1440, 1080}, {1600, 1200}, {1920, 1440}, {2560, 1920}, {2880, 2160} };
 enum { NWIN = sizeof win_sizes / sizeof *win_sizes };
@@ -93,6 +96,7 @@ static void row_value(int r, char *out, size_t n) {
     case R_HD: snprintf(out, n, "%s", onoff_names[!cfg.hd]); break;
     case R_UI: snprintf(out, n, "%s", ui_names[cfg.ui_mode]); break;
     case R_PROMPTS: snprintf(out, n, "%s", prompt_label[cfg.prompts & 3]); break;
+    case R_TOUCH: snprintf(out, n, "%s", touch_names[cfg.touch % 3]); break;
     case R_KEYS: out[0] = 0; break;                    /* the launcher shows "Enter to change" */
     default: snprintf(out, n, "%s", cfg.cheats >> (r - R_IMMORTAL) & 1 ? "On" : "Off"); break;
     }
@@ -117,6 +121,7 @@ static void row_change(int r, int d) {
     case R_HD: cfg.hd = !cfg.hd; break;
     case R_UI: cfg.ui_mode = (cfg.ui_mode + d + 3) % 3; break;
     case R_PROMPTS: cfg.prompts = (cfg.prompts + d + 4) & 3; break;
+    case R_TOUCH: cfg.touch = (cfg.touch + d + 3) % 3; break;
     case R_KEYS: break;
     default: cfg.cheats ^= 1 << (r - R_IMMORTAL); break;
     }
