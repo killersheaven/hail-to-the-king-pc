@@ -65,7 +65,7 @@ static void row_status(int r, int *lvl, const char **text) {
     if (r == R_DISPLAY || r == R_MONITOR || r == R_WINDOW) { *lvl = KHL_PC_ONLY; *text = "PC only: on Android the game always fills the screen."; return; }
     if (r == R_ASPECT) { *text = "Works: 4:3 puts black bars at the sides of a wide phone screen."; return; }
 #endif
-    if (r == R_TOUCH) { *text = "Works: d-pad, A B X Y, L and R triggers, Start. Labels follow Button prompts."; return; }
+    if (r == R_TOUCH) { *text = "Works: a Dreamcast pad: analog stick, d-pad, A B X Y, L and R triggers, Start."; return; }
     if (r == R_HD) *text = "Works: HD font and legal screen. The title screen keeps its original art.";
     else if (r >= R_IMMORTAL) *text = "Works (testing aid).";
 }

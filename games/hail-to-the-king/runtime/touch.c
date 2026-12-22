@@ -1,15 +1,16 @@
 /* On-screen touch controls (see touch.h).
  *
- * Layout, in units of s = the window's shorter side, so it suits any phone:
- *   d-pad        left, low; a finger that lands on it keeps steering it until lifted,
- *                even if it slides off (8 directions, small dead zone in the middle)
- *   A B X Y      right, low, as a diamond in the Dreamcast pad's positions
+ * Laid out like the Dreamcast controller, in units of s = the window's shorter side:
+ *   analog stick upper left; a finger that lands on it moves the stick until lifted
+ *   d-pad        below the stick; a finger that lands on it keeps steering it until
+ *                lifted, even if it slides off (8 directions, small dead zone)
+ *   A B X Y      right, as a diamond in the Dreamcast pad's positions
  *                (bottom = A, right = B, left = X, top = Y); a finger presses whichever
  *                button it is on, and sliding across them works
  *   L / R        the top corners (the analog triggers, fully pressed)
- *   Start        bottom centre
+ *   Start        bottom centre, as on the pad
  * On a wide screen with the 4:3 picture, most of this sits in the black side bars.
- * Labels and colours follow the "Button prompts" setting, by position as the menus do.
+ * The game shows the Dreamcast pad's labels and colours (touch_set_style can draw the others).
  *
  * The overlay is drawn here on the CPU (antialiased shapes, Courier Prime labels from
  * hdfont.c) into a premultiplied RGBA image at up to half the window size, only when
@@ -25,7 +26,7 @@ unsigned char *hdfont_glyph(int codepoint, float px, int *w, int *h, int *xoff, 
 float hdfont_advance(int codepoint, float px);
 
 enum { MAXF = 10 };
-static struct { int used; int64_t id; float x, y; int on_dpad; } fing[MAXF];
+static struct { int used; int64_t id; float x, y; int on; } fing[MAXF];   /* on: 1 d-pad, 2 stick */
 static int mode = TOUCH_AUTO, style, shown, win_w = 1280, win_h = 720;
 
 void touch_set_mode(int m) { mode = m; }
@@ -41,13 +42,15 @@ void touch_physical_input(void) {
 
 /* ---- layout (pixels) ---- */
 typedef struct { float dx, dy, dr;            /* d-pad centre and radius */
+                 float ax, ay, ar;            /* analog stick centre and radius */
                  float fx[4], fy[4], fr;      /* face buttons: 0 bottom (A), 1 right (B), 2 left (X), 3 top (Y) */
                  float lx, ly, rx, ry, tw, th;   /* L and R centres; trigger size */
                  float sx, sy, sw, sh; } layout;  /* Start */
 static layout lay(void) {
     layout L; float W = (float)win_w, H = (float)win_h, s = W < H ? W : H;
-    L.dr = 0.16f * s; L.dx = 0.05f * s + L.dr * 1.1f; L.dy = H - 0.06f * s - L.dr * 1.1f;
-    L.fr = 0.058f * s; float cx = W - 0.05f * s - 0.17f * s, cy = H - 0.06f * s - 0.17f * s, o = 0.105f * s;
+    L.ar = 0.13f * s; L.ax = 0.04f * s + L.ar * 1.15f; L.ay = H - 0.62f * s;
+    L.dr = 0.13f * s; L.dx = L.ax + 0.06f * s;          L.dy = H - 0.21f * s;
+    L.fr = 0.058f * s; float cx = W - 0.05f * s - 0.17f * s, cy = H - 0.42f * s, o = 0.105f * s;
     L.fx[0] = cx;     L.fy[0] = cy + o;
     L.fx[1] = cx + o; L.fy[1] = cy;
     L.fx[2] = cx - o; L.fy[2] = cy;
@@ -80,7 +83,8 @@ static uint32_t pressed(void) {
     for (int i = 0; i < MAXF; i++) {
         if (!fing[i].used) continue;
         float x = fing[i].x * win_w, y = fing[i].y * win_h;
-        if (fing[i].on_dpad) { b |= dpad_dir(&L, x, y); continue; }
+        if (fing[i].on == 1) { b |= dpad_dir(&L, x, y); continue; }
+        if (fing[i].on == 2) continue;                /* the stick: touch_stick() */
         for (int k = 0; k < 4; k++) {
             float dx = x - L.fx[k], dy = y - L.fy[k];
             if (dx * dx + dy * dy <= (L.fr * 1.35f) * (L.fr * 1.35f)) b |= face_bit[k];
@@ -99,11 +103,31 @@ void touch_finger(int64_t id, int down, float x, float y) {
     if (slot < 0) {                                   /* a new finger */
         if (freeslot < 0) return;
         slot = freeslot; fing[slot].used = 1; fing[slot].id = id;
-        layout L = lay(); float dx = x * win_w - L.dx, dy = y * win_h - L.dy;
-        fing[slot].on_dpad = dx * dx + dy * dy <= (L.dr * 1.5f) * (L.dr * 1.5f);
+        layout L = lay(); float dx = x * win_w - L.dx, dy = y * win_h - L.dy, sx = x * win_w - L.ax, sy = y * win_h - L.ay;
+        float dd = dx * dx + dy * dy, ds = sx * sx + sy * sy;
+        fing[slot].on = 0;
+        if (ds <= (L.ar * 1.4f) * (L.ar * 1.4f) && ds <= dd) fing[slot].on = 2;
+        else if (dd <= (L.dr * 1.4f) * (L.dr * 1.4f)) fing[slot].on = 1;
         shown = 1;
     }
     fing[slot].x = x; fing[slot].y = y;
+}
+/* the analog stick: 1 and the axes (0..255, 128 = centre) while a finger holds it */
+static int stick(float *ox, float *oy) {
+    if (!touch_visible()) return 0;
+    layout L = lay();
+    for (int i = 0; i < MAXF; i++) if (fing[i].used && fing[i].on == 2) {
+        float x = (fing[i].x * win_w - L.ax) / L.ar, y = (fing[i].y * win_h - L.ay) / L.ar, d = sqrtf(x * x + y * y);
+        if (d > 1) { x /= d; y /= d; }
+        *ox = x; *oy = y; return 1;
+    }
+    return 0;
+}
+int touch_stick(uint8_t *jx, uint8_t *jy) {
+    float x, y; if (!stick(&x, &y)) return 0;
+    int ix = (int)lroundf(128 + x * 127), iy = (int)lroundf(128 + y * 127);
+    *jx = (uint8_t)(ix < 0 ? 0 : ix > 255 ? 255 : ix); *jy = (uint8_t)(iy < 0 ? 0 : iy > 255 ? 255 : iy);
+    return 1;
 }
 uint16_t touch_buttons(uint8_t *ltrig, uint8_t *rtrig) {
     uint32_t b = pressed();
@@ -219,7 +243,9 @@ static const uint32_t face_rgb[4][4] = {
 static const char *face_txt[4][4] = { { "A", "B", "X", "Y" }, { "A", "B", "X", "Y" }, { "", "", "", "" }, { "B", "A", "Y", "X" } };
 
 const uint8_t *touch_image(int *w, int *h, int *dirty) {
-    uint32_t b = pressed(), key[6] = { (uint32_t)touch_visible(), (uint32_t)win_w, (uint32_t)win_h, (uint32_t)style, b, 1 };
+    float kx = 0, ky = 0; int st = stick(&kx, &ky);
+    uint32_t b = pressed(), key[6] = { (uint32_t)touch_visible(), (uint32_t)win_w, (uint32_t)win_h, (uint32_t)style, b,
+                                       st ? 1u + ((uint32_t)(int)(kx * 50 + 64) << 8) + ((uint32_t)(int)(ky * 50 + 64) << 16) : 0 };
     *dirty = !have_img || memcmp(key, last_key, sizeof key) != 0;
     if (!*dirty) { *w = iw; *h = ih; return touch_visible() ? img : NULL; }
     memcpy(last_key, key, sizeof key); have_img = 1;
@@ -231,6 +257,10 @@ const uint8_t *touch_image(int *w, int *h, int *dirty) {
     layout L = lay(); float q = 1.0f / isc, s = (win_w < win_h ? win_w : win_h) * q;
     col base = { 0, 0, 0, 0.30f }, edge = { 1, 1, 1, 0.45f }, lit = { 1, 1, 1, 0.35f }, white = { 1, 1, 1, 0.85f }, bright = { 1, 1, 1, 1 };
     float rw = 0.008f * s;
+    /* analog stick: a well and a knob that follows the finger */
+    disc(L.ax * q, L.ay * q, L.ar * q, base, edge, rw);
+    disc((L.ax + kx * L.ar * 0.55f) * q, (L.ay + ky * L.ar * 0.55f) * q, L.ar * q * 0.45f,
+         st ? lit : (col){ 1, 1, 1, 0.18f }, st ? bright : white, rw * 1.2f);
     /* d-pad */
     disc(L.dx * q, L.dy * q, L.dr * q, base, edge, rw);
     static const float dir[4][2] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };

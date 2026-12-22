@@ -12,5 +12,6 @@ void touch_physical_input(void);            /* a key or pad button was used: aut
 void touch_shown_at_start(int on);          /* auto mode: start visible (Android without a controller) */
 int  touch_visible(void);
 uint16_t touch_buttons(uint8_t *ltrig, uint8_t *rtrig);   /* MAPLE_* bits; triggers raised to 255 while held */
+int  touch_stick(uint8_t *jx, uint8_t *jy);   /* 1 while a finger holds the analog stick; axes 0..255, 128 = centre */
 /* the overlay as premultiplied RGBA, top row first; *dirty is set when it changed since the last call */
 const uint8_t *touch_image(int *w, int *h, int *dirty);

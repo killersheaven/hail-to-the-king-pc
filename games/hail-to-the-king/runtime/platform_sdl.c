@@ -403,7 +403,7 @@ int platform_init(int argc, char **argv) {
     {   /* touch controls (touch.c); DC_TOUCH=on/off/auto overrides settings.ini for tests */
         const char *t = getenv("DC_TOUCH"); int m = cfg.touch;
         if (t) m = !SDL_strcasecmp(t, "on") ? TOUCH_ON : !SDL_strcasecmp(t, "off") ? TOUCH_OFF : TOUCH_AUTO;
-        touch_set_mode(m); touch_set_style(cfg.prompts);
+        touch_set_mode(m); touch_set_style(0);       /* always the Dreamcast pad (touch_set_style keeps the others for tests) */
 #ifdef __ANDROID__
         touch_shown_at_start(!pad);        /* a phone with no controller: show the pad from the start */
 #endif
@@ -504,6 +504,7 @@ void platform_vblank(void) {
     {   static int sim; float sx, sy;      /* test: DC_TOUCH_SIM=x,y holds one finger there (0..1 of the window) */
         if (!sim && getenv("DC_TOUCH_SIM") && sscanf(getenv("DC_TOUCH_SIM"), "%f,%f", &sx, &sy) == 2) { touch_finger(-1, 1, sx, sy); sim = 1; } }
     p.buttons |= touch_buttons(&p.ltrig, &p.rtrig);
+    { uint8_t jx, jy; if (touch_stick(&jx, &jy)) { p.joyx = jx; p.joyy = jy; } }
     extern int render_frame3d;
     if (!getenv("DC_INPUT")) maple_pad = p;
     if (cfg_dirty && !(SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK)) { cfg_dirty = 0; cfg_save(); }   /* window resized: remember the size */

@@ -16,9 +16,9 @@ were numbered 1–14, so the first release is 0.14.0.
   that weren't on GitHub yet.
 - The log now says when a run ended because its window was closed or Escape was pressed.
 - **Touch controls** (Android, and touch screens on PC): a see-through Dreamcast pad over the
-  picture, mostly in the black bars beside the 4:3 image: d-pad (a finger that lands on it keeps
-  steering until lifted), A B X Y, the L and R triggers, and Start. Labels and colours follow
-  Button prompts. `touch_controls` in `settings.ini`, or Options > Controls: auto (default: shown
+  picture, laid out like the real controller and mostly in the black bars beside the 4:3 image:
+  analog stick upper left, d-pad below it (a finger that lands on either keeps it until lifted),
+  A B X Y on the right in Dreamcast colours, the L and R triggers, and Start. `touch_controls` in `settings.ini`, or Options > Controls: auto (default: shown
   when you touch the screen, hidden when you use a controller or the keyboard; on Android it
   starts shown if no controller is connected), on or off. Tested on PC with simulated touches
   and a self-test (`tests/touch_test.c`); not yet tried on a phone.
