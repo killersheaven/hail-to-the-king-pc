@@ -15,6 +15,9 @@ were numbered 1–14, so the first release is 0.14.0.
 - `build.bat` no longer updates a folder that is a git checkout, which could overwrite commits
   that weren't on GitHub yet.
 - The log now says when a run ended because its window was closed or Escape was pressed.
+- L and R on controllers with on/off triggers: LB / RB, and on Android L2 / R2 sent as buttons
+  (handhelds such as the NOVA with analog triggers turned off), now count as fully pressed L / R.
+  Analog triggers work as before.
 - **Touch controls** (Android, and touch screens on PC): a see-through Dreamcast pad over the
   picture, laid out like the real controller and mostly in the black bars beside the 4:3 image:
   analog stick upper left, d-pad below it (a finger that lands on either keeps it until lifted),

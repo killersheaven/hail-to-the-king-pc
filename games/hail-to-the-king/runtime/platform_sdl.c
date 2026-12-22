@@ -498,6 +498,16 @@ void platform_vblank(void) {
         int lx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), ly = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
         if (lt > p.ltrig * 128) p.ltrig = (uint8_t)(lt >> 7);
         if (rt > p.rtrig * 128) p.rtrig = (uint8_t)(rt >> 7);
+        /* on/off triggers: LB/RB, and (Android) L2/R2 sent as keys, which SDL gives as joystick
+           buttons 15/16 without mapping them to the trigger axes; either counts as fully pressed */
+        int ldig = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        int rdig = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+#ifdef __ANDROID__
+        { SDL_Joystick *js = SDL_GameControllerGetJoystick(pad);
+          if (js && SDL_JoystickNumButtons(js) > 16) { ldig |= SDL_JoystickGetButton(js, 15); rdig |= SDL_JoystickGetButton(js, 16); } }
+#endif
+        if (ldig) p.ltrig = 255;
+        if (rdig) p.rtrig = 255;
         if (lx < -4000 || lx > 4000) p.joyx = (uint8_t)((lx + 32768) >> 8);
         if (ly < -4000 || ly > 4000) p.joyy = (uint8_t)((ly + 32768) >> 8);
     }
