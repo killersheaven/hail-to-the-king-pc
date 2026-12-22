@@ -375,6 +375,98 @@ static void play_movie(const char *name) {
     if (tex) SDL_DestroyTexture(tex);
     sfd_close(m);
 }
+/* ---- rooms: the pre-rendered backgrounds, one .AVI bank per area (tm2x.c) ----
+ * Each bank holds one short loop per camera, end to end. They are shown one camera at a
+ * time: played straight through, a bank would only flash past. Nothing in the file marks where
+ * a camera starts, but it shows: across the disc a loop (fog, torches) never changes more than
+ * 12% of the pixels from one picture to the next, and a new camera never less than 14%. */
+#include "tm2x.h"
+static ui_movie rooms[80]; static int nrooms;
+static void room_cb(const char *name, uint32_t size, void *ud) {
+    (void)ud; size_t l = strlen(name);
+    if (l > 4 && l < sizeof rooms[0].name && !strcasecmp(name + l - 4, ".AVI") && nrooms < 80) { strcpy(rooms[nrooms].name, name); rooms[nrooms++].size = size; }
+}
+static int room_cmp(const void *a, const void *b) { return strcmp(((const ui_movie *)a)->name, ((const ui_movie *)b)->name); }
+/* a bank, decoded: unchanged pictures share one copy, as most cameras don't move at all */
+typedef struct { uint8_t **pic; int *first; int npic, nview, w, h; double fps; } room_t;
+static void room_free(room_t *r) {
+    for (int i = 0; i < r->npic; i++) if (!i || r->pic[i] != r->pic[i - 1]) free(r->pic[i]);
+    free(r->pic); free(r->first); memset(r, 0, sizeof *r);
+}
+static int room_cut(const uint8_t *a, const uint8_t *b, size_t px) {
+    size_t n = 0; for (size_t i = 0; i < px; i++) n += abs(a[i * 4 + 1] - b[i * 4 + 1]) > 8;
+    return n * 100 > px * 13;
+}
+static int room_load(room_t *r, const char *name) {
+    memset(r, 0, sizeof *r);
+    uint32_t n = 0; uint8_t *d = iso_load(name, &n); if (!d) return 0;
+    tm2x_t *t = tm2x_open(d, n); if (!t) { free(d); return 0; }
+    r->w = tm2x_width(t); r->h = tm2x_height(t); r->fps = tm2x_fps(t);
+    size_t sz = (size_t)r->w * r->h * 4; int cap = 0, st, bad = 0;
+    while ((st = tm2x_next(t))) {
+        if (st < 0) { bad++; continue; }
+        if (r->npic == cap) {
+            cap = cap ? cap * 2 : 64;
+            uint8_t **p = realloc(r->pic, (size_t)cap * sizeof *p); if (p) r->pic = p;
+            int *f = realloc(r->first, (size_t)cap * sizeof *f); if (f) r->first = f;
+            if (!p || !f) break;
+        }
+        uint8_t *px = malloc(sz); if (!px) break;
+        tm2x_rgba(t, px);
+        if (r->npic && !memcmp(px, r->pic[r->npic - 1], sz)) { free(px); px = r->pic[r->npic - 1]; }
+        if (!r->npic || (px != r->pic[r->npic - 1] && room_cut(px, r->pic[r->npic - 1], sz / 4))) r->first[r->nview++] = r->npic;
+        r->pic[r->npic++] = px;
+    }
+    tm2x_close(t);
+    if (bad) fprintf(stderr, "[rooms] %s: %d damaged pictures skipped\n", name, bad);
+    return r->npic > 0;
+}
+static void rooms_run(int i) {
+    SDL_Renderer *rn = khl_renderer(); room_t r; const char *shot = getenv("DC_ROOM_SHOT");   /* test hook: save the first view and return */
+    int view = getenv("DC_ROOM_VIEW") ? atoi(getenv("DC_ROOM_VIEW")) : 0, stop = 0;
+    if (!room_load(&r, rooms[i].name)) { fprintf(stderr, "[rooms] cannot read %s\n", rooms[i].name); room_free(&r); return; }
+    if (view < 0 || view >= r.nview) view = 0;
+    SDL_Texture *tex = SDL_CreateTexture(rn, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, r.w, r.h);
+    if (!tex) { room_free(&r); return; }
+    SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+    Uint32 t0 = SDL_GetTicks(); const uint8_t *on = NULL;
+    while (!stop) {
+        SDL_Event e; int step = 0;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) { SDL_PushEvent(&e); stop = 1; break; }              /* let the launcher close too */
+            if (e.type == SDL_KEYDOWN) switch (e.key.keysym.sym) {
+                case SDLK_ESCAPE: case SDLK_AC_BACK: case SDLK_BACKSPACE: stop = 1; break;
+                case SDLK_RIGHT: case SDLK_DOWN: case SDLK_RETURN: case SDLK_SPACE: step = 1; break;
+                case SDLK_LEFT: case SDLK_UP: step = -1; break;
+            } else if (e.type == SDL_CONTROLLERBUTTONDOWN) switch (e.cbutton.button) {
+                case SDL_CONTROLLER_BUTTON_B: stop = 1; break;
+                case SDL_CONTROLLER_BUTTON_A: case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: case SDL_CONTROLLER_BUTTON_DPAD_DOWN: step = 1; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: case SDL_CONTROLLER_BUTTON_DPAD_UP: step = -1; break;
+            } else if (e.type == SDL_MOUSEBUTTONDOWN) { if (e.button.button == SDL_BUTTON_RIGHT) stop = 1; else step = 1; }
+        }
+        if (stop) break;
+        if (step) { view = (view + step + r.nview) % r.nview; t0 = SDL_GetTicks(); }
+        int a = r.first[view], len = (view + 1 < r.nview ? r.first[view + 1] : r.npic) - a;
+        const uint8_t *px = r.pic[a + (int)((SDL_GetTicks() - t0) / 1000.0 * r.fps) % len];
+        if (px != on) { SDL_UpdateTexture(tex, NULL, px, r.w * 4); on = px; }
+        SDL_SetRenderDrawColor(rn, 0, 0, 0, 255); SDL_RenderClear(rn);
+        SDL_Rect dst = { 40, 0, 880, 660 }; SDL_RenderCopy(rn, tex, NULL, &dst);
+        char cap[96]; snprintf(cap, sizeof cap, "%.*s  -  view %d of %d", (int)strcspn(rooms[i].name, "."), rooms[i].name, view + 1, r.nview);
+        khl_text(KHL_SMALL, 40, 690, KHL_LEFT, 0xD8D2C8, cap);
+        khl_text(KHL_SMALL, 920, 690, KHL_RIGHT, 0x8A847C, "Left / Right: other views     Esc / B: back");
+        if (shot) {
+            int ow, oh; SDL_GetRendererOutputSize(rn, &ow, &oh);
+            uint8_t *px2 = malloc((size_t)ow * oh * 4);
+            if (px2) { SDL_RenderReadPixels(rn, NULL, SDL_PIXELFORMAT_ABGR8888, px2, ow * 4); png_write(shot, px2, ow, oh, 0); free(px2); }
+            fprintf(stderr, "[rooms] %s: %d views, %d pictures\n", rooms[i].name, r.nview, r.npic); stop = 1;
+        }
+        SDL_RenderPresent(rn); SDL_Delay(2);
+    }
+    SDL_DestroyTexture(tex); room_free(&r);
+}
+static int rooms_count(void) { return nrooms; }
+static void rooms_item(int i, char *out, size_t n) { snprintf(out, n, "%.*s  %.1f MB", (int)strcspn(rooms[i].name, "."), rooms[i].name, rooms[i].size / 1048576.0); }
+
 static int docs_count(void) { return ndocs; }
 static void docs_item(int i, char *out, size_t n) { snprintf(out, n, "%s", docs[i].title); }
 static const char *docs_text(int i) { return docs[i].body; }
@@ -452,8 +544,10 @@ static int models_frame(const khl_input *in) {
 static const khl_extra extras[] = {
     { "Documents", "Every note, journal and page Ash can find, read from your disc.", KHL_WORKS, NULL, NULL,
       docs_count, docs_item, docs_text, NULL, 1, "Found on your disc", "Enter / A: read     Esc / B: back", NULL, NULL },
-    { "Cutscenes", "Watch the game's movies, played from your disc.", KHL_PARTIAL, "Partly: the 56 Sofdec movies play; the 62 AVI movies not yet.", NULL,
+    { "Cutscenes", "Watch the game's movies, played from your disc.", KHL_WORKS, NULL, NULL,
       movies_count, movies_item, NULL, movies_run, 3, "Played from your disc", "Enter / A: play     Esc / B: back (also stops a movie)", NULL, NULL },
+    { "Rooms", "Look around the pre-rendered rooms and menu screens, one camera at a time.", KHL_WORKS, NULL, NULL,
+      rooms_count, rooms_item, NULL, rooms_run, 3, "Backgrounds from your disc, by area", "Enter / A: open     Esc / B: back", NULL, NULL },
     { "Models", "Turn and inspect the game's characters, read from your disc.", KHL_PARTIAL, "Partly: 35 characters, rest pose only (no animations yet).", NULL,
       models_count, NULL, NULL, NULL, 0, NULL, NULL, models_enter, models_frame },
 };
@@ -535,6 +629,7 @@ static int options_window_ex(int launcher) {
         scanned = 1;
         load_docs();
         nmovies = 0; iso_list_cb(movie_cb, NULL);
+        nrooms = 0; iso_list_cb(room_cb, NULL); qsort(rooms, (size_t)nrooms, sizeof *rooms, room_cmp);
         if (getenv("DC_MOVIE_DIR")) { movie_cb("AX00.SFD", 4u << 20, NULL); movie_cb("AX01A.SFD", 40u << 20, NULL); }
         nments = models_scan(ments, 96); qsort(ments, (size_t)nments, sizeof *ments, ment_cmp);
     }
