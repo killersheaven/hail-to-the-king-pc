@@ -53,13 +53,26 @@ static int32_t gd_exec(uint32_t cmd, uint32_t params, uint32_t *bytes) {
             copy_out(p2 + k * 2048, buf, 2048);
         }
         *bytes = p1 * 2048;
+        if (save_anywhere != SAVE_AT_CHESTS && p1) {
+            /* The scripts come in a sector at a time through one small buffer, so a method that is split
+             * across two sectors is never whole in RAM. Look at the sectors on either side too (saveany.c). */
+            uint8_t *b = calloc(p1 + 2, 2048);
+            if (b) {
+                if (p0) disc_read_sector(p0 - 1, b);
+                disc_read_sector(p0 + p1, b + (p1 + 1) * 2048);
+                for (uint32_t k = 0; k < p1; k++) disc_read_sector(p0 + k, b + (k + 1) * 2048);
+                if (saveany_patch(b, (p1 + 2) * 2048)) {
+                    copy_out(p2, b + 2048, p1 * 2048);
+                    fprintf(stderr, "[save] save anywhere, %s (sector %u)\n", save_anywhere == SAVE_ANYWHERE_FREE ? "free" : "with a tape", p0);
+                }
+                free(b);
+            }
+        }
         { void text_patch(uint32_t a, uint32_t len); text_patch(p2, p1 * 2048); }
         {   /* respawn = limited: the room scripts, as they land in RAM (respawn.c) */
             uint32_t at = p2 & 0x00FFFFFFu, n = p1 * 2048;
             if (n > 0x01000000u - at) n = 0x01000000u - at;
             if (respawn_patch(dc_ram + at, n)) fprintf(stderr, "[respawn] endless enemy waves capped (scripts read to %08X)\n", p2);
-            uint32_t back = at < 800 ? at : 800;       /* these methods can be split across two reads */
-            if (saveany_patch(dc_ram + at - back, n + back)) fprintf(stderr, "[save] save anywhere, %s (scripts read to %08X)\n", save_anywhere == SAVE_ANYWHERE_FREE ? "free" : "with a tape", p2);
         }
         if (bios_log) fprintf(stderr, "[gd] read FAD %u x%u -> %08X\n", p0, p1, p2);
         return 0;

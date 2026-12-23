@@ -23,10 +23,14 @@ int main(int argc, char **argv) {
         check("number of edits", saveany_patch(b, n) == want);
         check("only a few bytes change", changed(a, b, n) > 0 && changed(a, b, n) <= 45);
         check("a second read changes nothing more", saveany_patch(b, n) == 0);
-        /* a sector at a time, looking 800 bytes back, as bios_hle.c does */
-        int k = 0; uint8_t *ram = calloc(1, n + 800); if (!ram) return 2;
-        for (size_t i = 0; i < n; i += 2048) { size_t m = n - i < 2048 ? n - i : 2048; memcpy(ram + 800 + i, a + i, m); k += saveany_patch(ram + i, m + 800); }
-        check("sector by sector gives the same", k == want && !memcmp(ram + 800, b, n));
+        /* a sector at a time with its neighbours, keeping only the middle one, as bios_hle.c does */
+        uint8_t *ram = calloc(1, n + 6144), w[6144]; if (!ram) return 2;
+        for (size_t i = 0; i < n; i += 2048) {
+            memset(w, 0, sizeof w);
+            for (size_t k = 0; k < sizeof w; k++) if (i + k >= 2048 && i + k - 2048 < n) w[k] = a[i + k - 2048];
+            saveany_patch(w, sizeof w); memcpy(ram + i, w + 2048, 2048);
+        }
+        check("sector by sector gives the same", !memcmp(ram, b, n));
         free(ram);
         /* any other code there is left alone */
         size_t at = 0; while (a[at] == b[at]) at++;
