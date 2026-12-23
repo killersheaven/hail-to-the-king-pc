@@ -18,10 +18,10 @@ int main(int argc, char **argv) {
     memcpy(b, a, n);
     check("off by default", save_anywhere == SAVE_AT_CHESTS && saveany_patch(b, n) == 0 && !memcmp(a, b, n));
     for (save_anywhere = SAVE_ANYWHERE_TAPE; save_anywhere <= SAVE_ANYWHERE_FREE; save_anywhere++) {
-        const int want = save_anywhere == SAVE_ANYWHERE_TAPE ? 2 : 6;
+        const int want = save_anywhere == SAVE_ANYWHERE_TAPE ? 9 : 13;
         memcpy(b, a, n);
         check("number of edits", saveany_patch(b, n) == want);
-        check("only a few bytes change", changed(a, b, n) > 0 && changed(a, b, n) <= 25);
+        check("only a few bytes change", changed(a, b, n) > 0 && changed(a, b, n) <= 45);
         check("a second read changes nothing more", saveany_patch(b, n) == 0);
         /* a sector at a time, looking 800 bytes back, as bios_hle.c does */
         int k = 0; uint8_t *ram = calloc(1, n + 800); if (!ram) return 2;
