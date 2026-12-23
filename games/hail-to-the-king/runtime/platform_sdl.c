@@ -341,6 +341,20 @@ static void cfg_load(void) {
     fclose(f);
 }
 #include "options_ui.c"
+/* Windows takes the window icon from the .exe and Android from the app, so only the rest need this. */
+#if !defined(_WIN32) && !defined(__ANDROID__)
+#include "icon_png.h"
+static void set_window_icon(SDL_Window *w) {
+    int iw, ih, n;
+    unsigned char *px = stbi_load_from_memory(icon_png, (int)sizeof icon_png, &iw, &ih, &n, 4);
+    if (!px) return;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(px, iw, ih, 32, iw * 4, SDL_PIXELFORMAT_RGBA32);
+    if (s) { SDL_SetWindowIcon(w, s); SDL_FreeSurface(s); }
+    stbi_image_free(px);
+}
+#else
+static void set_window_icon(SDL_Window *w) { (void)w; }
+#endif
 static char osd[96];                   /* last setting change, shown in the window title */
 static void show_setting(const char *msg) {
     SDL_strlcpy(osd, msg, sizeof osd);
@@ -387,6 +401,7 @@ int platform_init(int argc, char **argv) {
         desktop = 1;
     }
     if (!ctx) { fprintf(stderr, "[sdl] no OpenGL context: %s\n", SDL_GetError()); return 0; }
+    set_window_icon(win);
     SDL_GL_SetSwapInterval(0);           /* the game paces itself on its own vblank interrupts */
     int scale = getenv("DC_SCALE") ? atoi(getenv("DC_SCALE")) : 2;
     if (!render_gl_init(getproc, scale, desktop)) return 0;

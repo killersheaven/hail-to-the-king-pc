@@ -25,6 +25,7 @@ echo "== 4/4 packaging"
 OUT=$ROOT/pc-build-linux; mkdir -p "$OUT"
 cp "$G/build/linux/hail-to-the-king" "$OUT/"
 cp "$G/dist/README.txt" "$OUT/" 2>/dev/null || true
+cp "$G/assets/app_icon.png" "$OUT/icon.png"
 mkdir -p "$OUT/textures"; cp -r "$G/textures/." "$OUT/textures/"
 for m in play:"" options:" --options" launcher:" --launcher"; do
   n=${m%%:*}; a=${m#*:}
