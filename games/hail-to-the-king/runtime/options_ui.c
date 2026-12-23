@@ -29,7 +29,7 @@ static SDL_Texture *ui_load_png(SDL_Renderer *r, const char *path, int *w, int *
 
 /* ---- the options ---- */
 enum { R_DISPLAY, R_MONITOR, R_WINDOW, R_RENDER, R_ASPECT, R_FILTER, R_HD, R_UI, R_PROMPTS,
-       R_KEYS, R_TOUCH, R_LAYOUT, R_RESPAWN, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, NROWS };
+       R_KEYS, R_TOUCH, R_LAYOUT, R_RESPAWN, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, R_SAVE_TAPE, R_SAVE_FREE, NROWS };
 static const khl_row rows_display[] = {
     { "Display", "Fullscreen uses your monitor's own resolution.\nWindowed opens a resizable window (F11 switches in game).", KHL_ROW_CHOICE, R_DISPLAY, 0 },
     { "Monitor", "Which monitor to use for fullscreen.", KHL_ROW_CHOICE, R_MONITOR, 0 },
@@ -47,13 +47,15 @@ static const khl_row rows_controls[] = {
     { "Touch layout", "Move and resize the on-screen controls, and set how clear\nthey are. Kept as soon as you tap Done.", KHL_ROW_ACTION, R_LAYOUT, 0 },
 };
 static const khl_row rows_game[] = {
-    { "Enemy respawns", "Original: on the forest paths enemies keep coming for as\nlong as you stay. Limited: they stop after a few.", KHL_ROW_CHOICE, R_RESPAWN, 0 },
+    { "Stay Dead", "Off: on the forest paths enemies keep coming for as long as\nyou stay, as in the original. On: they stop after a few.", KHL_ROW_CHOICE, R_RESPAWN, 0 },
 };
 static const khl_row rows_cheats[] = {
     { "Immortality", "Testing aid: Ash's health stays full.", KHL_ROW_CHOICE, R_IMMORTAL, 0 },
     { "Unlimited ammo", "Testing aid: Knowby's pistol always has 999 rounds.", KHL_ROW_CHOICE, R_AMMO, 0 },
     { "Unlimited fuel", "Testing aid: the chainsaw never runs out of fuel.", KHL_ROW_CHOICE, R_FUEL, 0 },
     { "Damascene blade", "Testing aid: the chainsaw has the Damascene Steel blade\nfrom the start.", KHL_ROW_CHOICE, R_BLADE, 0 },
+    { "Save anywhere: tape", "Save from the inventory wherever you are. Each save uses\nup a save tape, as it does at a chest.", KHL_ROW_CHOICE, R_SAVE_TAPE, 0 },
+    { "Save anywhere: free", "Save from the inventory wherever you are, as often as you\nlike. No save tape needed.", KHL_ROW_CHOICE, R_SAVE_FREE, 0 },
 };
 enum { PAGE_DISPLAY, PAGE_CONTROLS, PAGE_GAME, PAGE_CHEATS };
 static const khl_page pages[] = {
@@ -73,6 +75,7 @@ static void row_status(int r, int *lvl, const char **text) {
     if (r == R_TOUCH) { *text = "Works: a Dreamcast pad: analog stick, d-pad, A B X Y, L and R triggers, Start."; return; }
     if (r == R_LAYOUT) { *text = "Works with a touch screen or a mouse. Esc or B leaves it too."; return; }
     if (r == R_RESPAWN) { *text = "Works: checked against the game's own scripts. Boss fights and item drops don't change."; return; }
+    if (r == R_SAVE_TAPE || r == R_SAVE_FREE) { *lvl = KHL_PARTIAL; *text = "Use at your own risk: keep a normal save too. Loading puts Ash at the room's entrance."; return; }
     if (r == R_HD) *text = "Works: HD font and legal screen. The title screen keeps its original art.";
     else if (r >= R_IMMORTAL) *text = "Works (testing aid).";
 }
@@ -82,7 +85,6 @@ static const char *filter_names[2] = { "Smooth (original)", "Sharp pixels" };
 static const char *onoff_names[2] = { "On", "Off" };
 static const char *ui_names[3] = { "Off", "Text only", "All menu art" };
 static const char *touch_names[3] = { "Off", "On", "Auto" };
-static const char *respawn_names[2] = { "Original", "Limited" };
 static const char *prompt_label[4] = { "Dreamcast", "Xbox", "PlayStation", "Nintendo Switch" };
 static const int win_sizes[][2] = { {960, 720}, {1280, 960}, {1440, 1080}, {1600, 1200}, {1920, 1440}, {2560, 1920}, {2880, 2160} };
 enum { NWIN = sizeof win_sizes / sizeof *win_sizes };
@@ -105,7 +107,7 @@ static void row_value(int r, char *out, size_t n) {
     case R_UI: snprintf(out, n, "%s", ui_names[cfg.ui_mode]); break;
     case R_PROMPTS: snprintf(out, n, "%s", prompt_label[cfg.prompts & 3]); break;
     case R_TOUCH: snprintf(out, n, "%s", touch_names[cfg.touch % 3]); break;
-    case R_RESPAWN: snprintf(out, n, "%s", respawn_names[cfg.respawn & 1]); break;
+    case R_RESPAWN: snprintf(out, n, "%s", onoff_names[!cfg.respawn]); break;
     case R_LAYOUT: snprintf(out, n, "Tap or Enter to change"); break;
     case R_KEYS: out[0] = 0; break;                    /* the launcher shows "Enter to change" */
     default: snprintf(out, n, "%s", cfg.cheats >> (r - R_IMMORTAL) & 1 ? "On" : "Off"); break;
@@ -134,6 +136,11 @@ static void row_change(int r, int d) {
     case R_TOUCH: cfg.touch = (cfg.touch + d + 3) % 3; break;
     case R_RESPAWN: cfg.respawn = !cfg.respawn; break;
     case R_KEYS: case R_LAYOUT: break;
+    case R_SAVE_TAPE: case R_SAVE_FREE: {             /* one or the other */
+        int bit = 1 << (r - R_IMMORTAL), on = !(cfg.cheats & bit);
+        cfg.cheats &= ~(3 << (R_SAVE_TAPE - R_IMMORTAL));
+        if (on) { cfg.cheats |= bit; khl_message(KHL_NOT_YET, "Save anywhere: use at your own risk. Keep a normal save too."); }
+        break; }
     default: cfg.cheats ^= 1 << (r - R_IMMORTAL); break;
     }
 }

@@ -14,6 +14,7 @@
  */
 #include "sh4ctx.h"
 #include "respawn.h"
+#include "saveany.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -57,6 +58,8 @@ static int32_t gd_exec(uint32_t cmd, uint32_t params, uint32_t *bytes) {
             uint32_t at = p2 & 0x00FFFFFFu, n = p1 * 2048;
             if (n > 0x01000000u - at) n = 0x01000000u - at;
             if (respawn_patch(dc_ram + at, n)) fprintf(stderr, "[respawn] endless enemy waves capped (scripts read to %08X)\n", p2);
+            uint32_t back = at < 800 ? at : 800;       /* these methods can be split across two reads */
+            if (saveany_patch(dc_ram + at - back, n + back)) fprintf(stderr, "[save] save anywhere, %s (scripts read to %08X)\n", save_anywhere == SAVE_ANYWHERE_FREE ? "free" : "with a tape", p2);
         }
         if (bios_log) fprintf(stderr, "[gd] read FAD %u x%u -> %08X\n", p0, p1, p2);
         return 0;
