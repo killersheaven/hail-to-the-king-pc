@@ -304,7 +304,7 @@ static int cfg_save(void) {      /* 0 if settings.ini can't be written */
 }
 /* every option and key back to its default (not saved until cfg_save) */
 static void cfg_defaults(void) {
-    cfg = cfg_default;
+    cfg = cfg_default; maple_save_slots = 2;
     touch_layout_reset();
     memcpy(keymap, key_default, sizeof keymap);
 }

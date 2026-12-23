@@ -6,6 +6,8 @@ were numbered 1–14, so the first release is 0.14.0.
 
 ## v0.18.0 — (unreleased)
 
+- **Six save slots, now in the launcher**: Options > Game > Save slots switches between 2 (default) and 6.
+  Each holds eight saves, so up to 48. It used to need a line in `settings.ini`.
 - New in Extras: **Rooms**, the game's pre-rendered backgrounds, one camera at a time. They come
   from the disc's 62 `.AVI` files (Duck TrueMotion 2X), which earlier notes listed as movies that
   didn't play. They aren't movies, so Cutscenes was already complete with its 56.
@@ -32,18 +34,24 @@ were numbered 1–14, so the first release is 0.14.0.
   between two buttons presses only the nearer one.
 - Android: the launcher and the game stay sideways when the phone is held upright, and the launcher
   fills the screen.
-- New option **Enemy respawns** (Options > Game, or `respawn` in `settings.ini`), off by default. On the
-  forest paths the original game sends enemies for as long as you stay, on some paths every 5 seconds.
-  `limited` stops those endless waves after a few enemies (4 on most paths), and they stay gone when
-  you come back. The same goes for the cabin yard, a cellar and the castle courtyard, the only other
-  rooms with endless waves. Boss fights, item drops and all other enemies don't change
+- **Stay Dead** (Options > Game, or `stay_dead = on` in `settings.ini`), off by default. On the forest
+  paths the original game sends enemies for as long as you stay, on some paths every 5 seconds. With Stay
+  Dead on, those endless waves stop after a few enemies (4 on most paths), and they stay gone when you come
+  back. The same goes for the cabin yard, a cellar and the castle courtyard, the only other rooms with
+  endless waves. Boss fights, item drops and all other enemies don't change
   ([issue 8](https://github.com/killersheaven/hail-to-the-king-pc/issues/8)). Checked against the
   game's own scripts; not yet played through.
+- **Save anywhere**, two new cheats (Options > Cheats), both off by default. The inventory's SAVE button works
+  wherever you are, not only at a chest. *Tape* (`cheat_save_anywhere_tape`) needs a Save Tape on you and uses
+  it up, as a normal save does; *free* (`cheat_save_anywhere_free`) needs no tape and takes none. **Use at your
+  own risk:** the game was never made to be saved mid-fight or mid-scene, so keep a normal save too. A save
+  keeps the room and the way you came in, so loading puts you at that entrance. In a room the game has no
+  save name for, the save is listed as "Saved anywhere". With both off, saving is exactly as it was.
 - Our credit line now reads "RECOMPILED BY KILLERS' HEAVEN, 2026" on the start-up splash and at the
   bottom of the legal screen, the standard line for Killers' Heaven releases. The original notices on the
   legal screen are unchanged.
 - Technical notes: the format of the game's room scripts (`.JDC`) and how its enemy waves work.
-- Test switches: `DC_RESPAWN=limited|original` overrides that option, `DC_HIDDEN=1` runs with no
+- Test switches: `DC_RESPAWN=limited|original` overrides Stay Dead, `DC_SAVE_ANYWHERE=0|1|2` (off, tape, free), `DC_HIDDEN=1` runs with no
   window on screen, `DC_WINSHOT=N` saves the picture every Nth frame (`winshot_<field>.png`),
   `DC_TOUCH=on|off|auto` and `DC_TOUCH_SIM=x,y` (one finger held at that spot) for the touch
   controls, `DC_LAYOUT_SHOT=<png>` saves the layout editor's picture and leaves it.

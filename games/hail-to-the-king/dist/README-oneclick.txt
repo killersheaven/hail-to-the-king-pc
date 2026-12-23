@@ -20,13 +20,17 @@ CONTROLS
   F12 screenshot, F8 save the 3D models on screen, Esc quit.
 
 FEWER ENEMIES IN THE WOODS
-  Options > Game > Enemy respawns: Limited stops the endless waves on the
-  forest paths after a few enemies. Original (default) is the game as made.
+  Options > Game > Stay Dead: On stops the endless waves on the forest paths
+  after a few enemies. Off (default) is the game as made.
+
+SAVE ANYWHERE (CHEATS)
+  Options > Cheats > Save anywhere: "tape" uses up a Save Tape you carry,
+  "free" needs none. Use at your own risk, and keep a normal save too.
 
 SAVING
   Save Slot 1 and Save Slot 2 are the files vmu_a1.bin and vmu_a2.bin in this
-  folder, with up to eight saves each. Put save_slots = 6 in settings.ini for
-  Slots 3-6. Pick up the Save Tape from the tape recorder in the cabin, then
+  folder, with up to eight saves each. Set Options > Game > Save slots to 6
+  for Slots 3-6. Pick up the Save Tape from the tape recorder in the cabin, then
   use it at a save box.
 
 IF SOMETHING GOES WRONG

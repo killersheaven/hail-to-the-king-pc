@@ -29,7 +29,7 @@ static SDL_Texture *ui_load_png(SDL_Renderer *r, const char *path, int *w, int *
 
 /* ---- the options ---- */
 enum { R_DISPLAY, R_MONITOR, R_WINDOW, R_RENDER, R_ASPECT, R_FILTER, R_HD, R_UI, R_PROMPTS,
-       R_KEYS, R_TOUCH, R_LAYOUT, R_RESPAWN, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, R_SAVE_TAPE, R_SAVE_FREE, NROWS };
+       R_KEYS, R_TOUCH, R_LAYOUT, R_RESPAWN, R_SLOTS, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, R_SAVE_TAPE, R_SAVE_FREE, NROWS };
 static const khl_row rows_display[] = {
     { "Display", "Fullscreen uses your monitor's own resolution.\nWindowed opens a resizable window (F11 switches in game).", KHL_ROW_CHOICE, R_DISPLAY, 0 },
     { "Monitor", "Which monitor to use for fullscreen.", KHL_ROW_CHOICE, R_MONITOR, 0 },
@@ -47,6 +47,7 @@ static const khl_row rows_controls[] = {
     { "Touch layout", "Move and resize the on-screen controls, and set how clear\nthey are. Kept as soon as you tap Done.", KHL_ROW_ACTION, R_LAYOUT, 0 },
 };
 static const khl_row rows_game[] = {
+    { "Save slots", "Each slot holds eight saves. 2 is the original set-up;\n6 is as many as the game itself can use.", KHL_ROW_CHOICE, R_SLOTS, 0 },
     { "Stay Dead", "Off: on the forest paths enemies keep coming for as long as\nyou stay, as in the original. On: they stop after a few.", KHL_ROW_CHOICE, R_RESPAWN, 0 },
 };
 static const khl_row rows_cheats[] = {
@@ -75,7 +76,8 @@ static void row_status(int r, int *lvl, const char **text) {
     if (r == R_TOUCH) { *text = "Works: a Dreamcast pad: analog stick, d-pad, A B X Y, L and R triggers, Start."; return; }
     if (r == R_LAYOUT) { *text = "Works with a touch screen or a mouse. Esc or B leaves it too."; return; }
     if (r == R_RESPAWN) { *text = "Works: checked against the game's own scripts. Boss fights and item drops don't change."; return; }
-    if (r == R_SAVE_TAPE || r == R_SAVE_FREE) { *lvl = KHL_PARTIAL; *text = "Use at your own risk: keep a normal save too. Loading puts Ash at the room's entrance."; return; }
+    if (r == R_SLOTS) { *text = "Works. Going back to 2 keeps the saves in Slots 3-6; they show again with 6."; return; }
+    if (r == R_SAVE_TAPE || r == R_SAVE_FREE) { *text = "Use at your own risk; keep a normal save too. Loads at the room's entrance."; return; }
     if (r == R_HD) *text = "Works: HD font and legal screen. The title screen keeps its original art.";
     else if (r >= R_IMMORTAL) *text = "Works (testing aid).";
 }
@@ -108,6 +110,7 @@ static void row_value(int r, char *out, size_t n) {
     case R_PROMPTS: snprintf(out, n, "%s", prompt_label[cfg.prompts & 3]); break;
     case R_TOUCH: snprintf(out, n, "%s", touch_names[cfg.touch % 3]); break;
     case R_RESPAWN: snprintf(out, n, "%s", onoff_names[!cfg.respawn]); break;
+    case R_SLOTS: snprintf(out, n, "%d", maple_save_slots >= 3 ? 6 : 2); break;
     case R_LAYOUT: snprintf(out, n, "Tap or Enter to change"); break;
     case R_KEYS: out[0] = 0; break;                    /* the launcher shows "Enter to change" */
     default: snprintf(out, n, "%s", cfg.cheats >> (r - R_IMMORTAL) & 1 ? "On" : "Off"); break;
@@ -135,6 +138,7 @@ static void row_change(int r, int d) {
     case R_PROMPTS: cfg.prompts = (cfg.prompts + d + 4) & 3; break;
     case R_TOUCH: cfg.touch = (cfg.touch + d + 3) % 3; break;
     case R_RESPAWN: cfg.respawn = !cfg.respawn; break;
+    case R_SLOTS: maple_save_slots = maple_save_slots >= 3 ? 2 : 6; break;
     case R_KEYS: case R_LAYOUT: break;
     case R_SAVE_TAPE: case R_SAVE_FREE: {             /* one or the other */
         int bit = 1 << (r - R_IMMORTAL), on = !(cfg.cheats & bit);

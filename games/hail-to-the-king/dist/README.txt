@@ -30,17 +30,22 @@ OPTIONS (options.bat, or settings.ini)
   cheats (immortality, unlimited ammo, unlimited chainsaw
   fuel, Damascene blade - all off by default), HD art (an HD font drawn
   while the game runs, and the HD legal screen).
-  Game > Enemy respawns (respawn in settings.ini): Original (default) is the
-  game as it was made: on the forest paths enemies keep coming for as long as
-  you stay. Limited stops those endless waves after a few enemies.
+  Game > Save slots: 2 (default) or 6, with eight saves in each.
+  Game > Stay Dead (stay_dead in settings.ini): Off (default) is the game as
+  it was made: on the forest paths enemies keep coming for as long as you
+  stay. On stops those endless waves after a few enemies.
+  Cheats > Save anywhere: save from the inventory wherever you are. "tape"
+  uses up a Save Tape you carry, "free" needs none. Use at your own risk, and
+  keep a normal save too: the game wasn't made to be saved mid-fight. Loading
+  puts you at the entrance you came in by.
   settings.ini only: sound_thread = on (default) runs the emulated sound chip
   on its own CPU core; set it to off if you hear stutter or crackling.
 
 SAVING
   The memory cards are emulated. Save Slot 1 and Save Slot 2 are files in
   this folder, vmu_a1.bin and vmu_a2.bin (each appears on its first save),
-  and each holds up to eight saves. Want more? Set save_slots = 6 in
-  settings.ini for Slots 3-6 (vmu_b1.bin ... vmu_c2.bin). Slots 7-8 stay
+  and each holds up to eight saves. Want more? Set Options > Game >
+  Save slots to 6 for Slots 3-6 (vmu_b1.bin ... vmu_c2.bin). Slots 7-8 stay
   greyed out: the game itself never checks the fourth controller port. Pick up the Save Tape from the tape recorder in
   the cabin, then use it at a save box.
 

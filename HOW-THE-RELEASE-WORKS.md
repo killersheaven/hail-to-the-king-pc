@@ -110,7 +110,8 @@ used a new folder.
 | Keyboard controls (rebind in Options) and game controllers | Works |
 | Button prompts for Dreamcast / Xbox / PlayStation / Switch | Works |
 | Testing cheats | Works |
-| Enemy respawns: original (default) or limited (`respawn` in `settings.ini`) | Works; new in 0.18.0, checked against the game's scripts, not yet played through |
+| Save anywhere cheats, with a Save Tape or free (off by default, at your own risk) | Works; new in 0.18.0, saved and loaded back on PC |
+| Stay Dead: no endless enemy waves (off by default, `stay_dead` in `settings.ini`) | Works; new in 0.18.0, checked against the game's scripts, not yet played through |
 | Documents viewer | Works |
 | F8 model capture, F12 screenshots | Works |
 | HD art: HD font and legal screen | Works (the title screen keeps its original art) |
