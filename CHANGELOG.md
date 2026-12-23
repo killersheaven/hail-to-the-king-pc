@@ -32,6 +32,9 @@ were numbered 1–14, so the first release is 0.14.0.
   rooms with endless waves. Boss fights, item drops and all other enemies don't change
   ([issue 8](https://github.com/killersheaven/hail-to-the-king-pc/issues/8)). Checked against the
   game's own scripts; not yet played through.
+- Our credit line now reads "RECOMPILED BY KILLERS' HEAVEN, 2026" on the start-up splash and at the
+  bottom of the legal screen, the standard line for Killers' Heaven releases. The original notices on the
+  legal screen are unchanged.
 - Technical notes: the format of the game's room scripts (`.JDC`) and how its enemy waves work.
 - Test switches: `DC_RESPAWN=limited|original` overrides that option, `DC_HIDDEN=1` runs with no
   window on screen, `DC_WINSHOT=N` saves the picture every Nth frame (`winshot_<field>.png`),

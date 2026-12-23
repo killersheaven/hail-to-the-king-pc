@@ -18,7 +18,7 @@ LINES = ["Evil Dead: Hail to the King © 2000 THQ Inc.",
          "THQ and the THQ logo are trademarks and/or",
          "registered trademarks of THQ Inc.",
          "All rights reserved."]
-CREDIT = "Unofficial recompilation © 2026 Killers’ Heaven."
+CREDIT = "RECOMPILED BY KILLERS’ HEAVEN, 2026"   # the same line in every Killers' Heaven release
 RED = (200, 24, 20)
 src = np.array(Image.open(sys.argv[1]).convert("RGBA"))
 H, W = src.shape[:2]
