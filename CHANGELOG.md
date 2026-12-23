@@ -25,6 +25,13 @@ were numbered 1–14, so the first release is 0.14.0.
   when you touch the screen, hidden when you use a controller or the keyboard; on Android it
   starts shown if no controller is connected), on or off. Tested on PC with simulated touches
   and a self-test (`tests/touch_test.c`); not yet tried on a phone.
+- **Touch layout editor**: Options > Controls > Touch layout. Drag a control to move it, tap it to make it
+  smaller or bigger, and set how clear they all are; Reset brings the standard layout back. It works with a
+  mouse too. Only what you changed is written to `settings.ini` (`touch_a = right 0.2250 bottom 0.2950 1.2`,
+  `touch_opacity = 0.7`). The standard buttons are also about a third bigger and further apart, and a finger
+  between two buttons presses only the nearer one.
+- Android: the launcher and the game stay sideways when the phone is held upright, and the launcher
+  fills the screen.
 - New option **Enemy respawns** (Options > Game, or `respawn` in `settings.ini`), off by default. On the
   forest paths the original game sends enemies for as long as you stay, on some paths every 5 seconds.
   `limited` stops those endless waves after a few enemies (4 on most paths), and they stay gone when
@@ -39,7 +46,7 @@ were numbered 1–14, so the first release is 0.14.0.
 - Test switches: `DC_RESPAWN=limited|original` overrides that option, `DC_HIDDEN=1` runs with no
   window on screen, `DC_WINSHOT=N` saves the picture every Nth frame (`winshot_<field>.png`),
   `DC_TOUCH=on|off|auto` and `DC_TOUCH_SIM=x,y` (one finger held at that spot) for the touch
-  controls.
+  controls, `DC_LAYOUT_SHOT=<png>` saves the layout editor's picture and leaves it.
 
 ## v0.17.0 — pre-release (2026-12-06)
 

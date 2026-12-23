@@ -29,7 +29,7 @@ static SDL_Texture *ui_load_png(SDL_Renderer *r, const char *path, int *w, int *
 
 /* ---- the options ---- */
 enum { R_DISPLAY, R_MONITOR, R_WINDOW, R_RENDER, R_ASPECT, R_FILTER, R_HD, R_UI, R_PROMPTS,
-       R_KEYS, R_TOUCH, R_RESPAWN, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, NROWS };
+       R_KEYS, R_TOUCH, R_LAYOUT, R_RESPAWN, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, NROWS };
 static const khl_row rows_display[] = {
     { "Display", "Fullscreen uses your monitor's own resolution.\nWindowed opens a resizable window (F11 switches in game).", KHL_ROW_CHOICE, R_DISPLAY, 0 },
     { "Monitor", "Which monitor to use for fullscreen.", KHL_ROW_CHOICE, R_MONITOR, 0 },
@@ -44,6 +44,7 @@ static const khl_row rows_controls[] = {
     { "Keyboard controls", "Choose which keys act as the Dreamcast pad's buttons.\nPress Enter to change them.", KHL_ROW_BINDS, R_KEYS, 0 },
     { "Button prompts", "Which controller's buttons the menus show. Buttons are\nmatched by position: the bottom button is the 'A' button.", KHL_ROW_CHOICE, R_PROMPTS, 0 },
     { "Touch controls", "An on-screen pad for touch screens. Auto shows it when you\ntouch the screen and hides it when you use a controller.", KHL_ROW_CHOICE, R_TOUCH, 0 },
+    { "Touch layout", "Move and resize the on-screen controls, and set how clear\nthey are. Kept as soon as you tap Done.", KHL_ROW_ACTION, R_LAYOUT, 0 },
 };
 static const khl_row rows_game[] = {
     { "Enemy respawns", "Original: on the forest paths enemies keep coming for as\nlong as you stay. Limited: they stop after a few.", KHL_ROW_CHOICE, R_RESPAWN, 0 },
@@ -70,6 +71,7 @@ static void row_status(int r, int *lvl, const char **text) {
     if (r == R_ASPECT) { *text = "Works: 4:3 puts black bars at the sides of a wide phone screen."; return; }
 #endif
     if (r == R_TOUCH) { *text = "Works: a Dreamcast pad: analog stick, d-pad, A B X Y, L and R triggers, Start."; return; }
+    if (r == R_LAYOUT) { *text = "Works with a touch screen or a mouse. Esc or B leaves it too."; return; }
     if (r == R_RESPAWN) { *text = "Works: checked against the game's own scripts. Boss fights and item drops don't change."; return; }
     if (r == R_HD) *text = "Works: HD font and legal screen. The title screen keeps its original art.";
     else if (r >= R_IMMORTAL) *text = "Works (testing aid).";
@@ -104,6 +106,7 @@ static void row_value(int r, char *out, size_t n) {
     case R_PROMPTS: snprintf(out, n, "%s", prompt_label[cfg.prompts & 3]); break;
     case R_TOUCH: snprintf(out, n, "%s", touch_names[cfg.touch % 3]); break;
     case R_RESPAWN: snprintf(out, n, "%s", respawn_names[cfg.respawn & 1]); break;
+    case R_LAYOUT: snprintf(out, n, "Tap or Enter to change"); break;
     case R_KEYS: out[0] = 0; break;                    /* the launcher shows "Enter to change" */
     default: snprintf(out, n, "%s", cfg.cheats >> (r - R_IMMORTAL) & 1 ? "On" : "Off"); break;
     }
@@ -130,7 +133,7 @@ static void row_change(int r, int d) {
     case R_PROMPTS: cfg.prompts = (cfg.prompts + d + 4) & 3; break;
     case R_TOUCH: cfg.touch = (cfg.touch + d + 3) % 3; break;
     case R_RESPAWN: cfg.respawn = !cfg.respawn; break;
-    case R_KEYS: break;
+    case R_KEYS: case R_LAYOUT: break;
     default: cfg.cheats ^= 1 << (r - R_IMMORTAL); break;
     }
 }
@@ -150,6 +153,65 @@ static const khl_binds binds[] = {
     { "Keyboard controls", "Enter: change the key. A key already in use swaps with this one.\nEsc and F8-F12 stay hotkeys. Save on the Options screen to keep it.",
       KHL_CAPTURE_KEY, NKEYS, key_row_label, key_row_value, key_row_set, NULL, NULL, key_rows_reset },
 };
+
+/* ---- the touch layout editor (touch.c), over a dark picture of the game's shape ---- */
+static void layout_run(void) {
+    SDL_Renderer *rn = khl_renderer(); SDL_Texture *tex = NULL; int tw = 0, th = 0;
+    const char *shot = getenv("DC_LAYOUT_SHOT");      /* test hook: save the editor and return */
+    SDL_RenderSetLogicalSize(rn, 0, 0);               /* window pixels, as in the game; also for the fingers' places */
+    touch_edit(1);
+    while (touch_editing()) {
+        SDL_Event e; int ww, wh, w, h;
+        SDL_GetWindowSize(khl_window(), &ww, &wh); SDL_GetRendererOutputSize(rn, &w, &h);
+        touch_set_size(w, h);
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) { touch_edit(0); SDL_PushEvent(&e); break; }
+            if (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_AC_BACK || e.key.keysym.sym == SDLK_RETURN)) { if (!e.key.repeat) touch_edit(0); }
+            else if (e.type == SDL_CONTROLLERBUTTONDOWN && (e.cbutton.button == SDL_CONTROLLER_BUTTON_B || e.cbutton.button == SDL_CONTROLLER_BUTTON_START)) touch_edit(0);
+            else if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP)
+                touch_finger((int64_t)e.tfinger.fingerId, e.type != SDL_FINGERUP, e.tfinger.x, e.tfinger.y);
+            else if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) && e.button.which != SDL_TOUCH_MOUSEID && e.button.button == SDL_BUTTON_LEFT)
+                touch_finger(-1, e.type == SDL_MOUSEBUTTONDOWN, (float)e.button.x / ww, (float)e.button.y / wh);
+            else if (e.type == SDL_MOUSEMOTION && e.motion.which != SDL_TOUCH_MOUSEID && (e.motion.state & SDL_BUTTON_LMASK))
+                touch_finger(-1, 1, (float)e.motion.x / ww, (float)e.motion.y / wh);
+            if (!touch_editing()) break;
+        }
+        if (!touch_editing()) break;
+        int ow, oh, dirty; const uint8_t *px = touch_image(&ow, &oh, &dirty);
+        if (px && (!tex || tw != ow || th != oh)) {
+            if (tex) SDL_DestroyTexture(tex);
+            tex = SDL_CreateTexture(rn, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, tw = ow, th = oh); dirty = 1;
+            if (tex) { SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);     /* the overlay is premultiplied */
+                SDL_SetTextureBlendMode(tex, SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+                    SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD)); }
+        }
+        if (px && tex && dirty) SDL_UpdateTexture(tex, NULL, px, ow * 4);
+        SDL_SetRenderDrawColor(rn, 0, 0, 0, 255); SDL_RenderClear(rn);
+        SDL_Rect pic = { 0, 0, w, h };
+        if (!cfg.stretch) { if (w * 3 > h * 4) pic.w = h * 4 / 3; else pic.h = w * 3 / 4; pic.x = (w - pic.w) / 2; pic.y = (h - pic.h) / 2; }
+        SDL_SetRenderDrawColor(rn, 52, 46, 46, 255); SDL_RenderFillRect(rn, &pic);
+        if (tex) SDL_RenderCopy(rn, tex, NULL, NULL);
+        if (shot) {
+            uint8_t *b = malloc((size_t)w * h * 4);
+            if (b) { SDL_RenderReadPixels(rn, NULL, SDL_PIXELFORMAT_ABGR8888, b, w * 4); png_write(shot, b, w, h, 0); free(b); }
+            touch_edit(0);
+        }
+        SDL_RenderPresent(rn);
+        SDL_Delay(5);
+    }
+    if (tex) SDL_DestroyTexture(tex);
+    SDL_RenderSetLogicalSize(rn, KHL_CANVAS_W, KHL_CANVAS_H);
+    /* Keep the layout now, but not the other options changed on this screen: those wait for Save. */
+    settings now = cfg; SDL_Scancode keys[NKEYS]; memcpy(keys, keymap, sizeof keys);
+    char line[16][96]; int n = 0;
+    while (n < 16 && touch_layout_line(n, line[n], sizeof line[n])) n++;
+    cfg_load();
+    touch_layout_reset();
+    for (int i = 0; i < n; i++) { char k[32], v[64]; if (sscanf(line[i], "%31[^= ] = %63[^\n]", k, v) == 2) touch_layout_set(k, v); }
+    if (!cfg_save()) khl_message(KHL_NOT_YET, "Couldn't write settings.ini."); else khl_message(KHL_WORKS, "Touch layout kept.");
+    cfg = now; memcpy(keymap, keys, sizeof keys);
+}
+static void row_activate(int id) { if (id == R_LAYOUT) layout_run(); }
 
 /* ---- button icons for the prompts preview: the sheet's icon row holds Y B A X (top, right, bottom, left) ---- */
 static SDL_Texture *icon_tex[4]; static int icon_scale[4];
@@ -630,6 +692,9 @@ static int ui_play(void) {
 static void ui_overlay(int screen, int page, int id, int waiting) {
     int pr = sh4_code_progress;
     (void)id;
+#ifdef __ANDROID__
+    SDL_RenderSetLogicalSize(khl_renderer(), KHL_CANVAS_W, KHL_CANVAS_H);   /* the screen can change size without SDL noticing (bars, back from another app) */
+#endif
     if (screen == KHL_SCREEN_HOME || waiting) {      /* how far the game code has got */
         if (pr >= 0 && pr < 1000) {
             char t[96];
@@ -649,6 +714,9 @@ static char ui_base[1024];
 /* the title art (with the HD logo) behind the menus, if the textures folder has it */
 static SDL_Texture *ui_background(SDL_Renderer *r, SDL_Rect *src) {
     char p[1200]; int bw = 0, bh = 0;
+#ifdef __ANDROID__
+    SDL_SetWindowFullscreen(khl_window(), SDL_WINDOW_FULLSCREEN_DESKTOP);   /* no phone bars: the same screen the game gets */
+#endif
     load_icons(r, ui_base);
     snprintf(p, sizeof p, "%stextures/3BA3ED33C3D7FC12_512x256.png", ui_base);
     SDL_Texture *bg = ui_load_png(r, p, &bw, &bh);
@@ -669,7 +737,7 @@ static int options_window_ex(int launcher) {
         "Unofficial recompilation (c) 2026 Killers' Heaven", about_text,
         (int)(sizeof pages / sizeof *pages), pages, 1, binds,
         (int)(sizeof extras / sizeof *extras), extras,
-        ui_value, row_change, NULL, row_status,
+        ui_value, row_change, row_activate, row_status,
         cfg_load, ui_save, ui_defaults, ui_play, ui_background,
         launcher ? KHL_SCREEN_HOME : KHL_SCREEN_OPTIONS, ui_overlay,
     };

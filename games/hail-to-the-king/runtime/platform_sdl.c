@@ -291,6 +291,9 @@ static int cfg_save(void) {      /* 0 if settings.ini can't be written */
             cfg.stretch ? "stretch" : "4:3", cfg.ui_mode == 0 ? "off" : cfg.ui_mode == 2 ? "all" : "text",
             cfg.sharp ? "sharp" : "smooth", cfg.hd ? "on" : "off", prompt_names[cfg.prompts & 3], maple_save_slots,
             cfg.sound_thread ? "on" : "off", cfg.touch == TOUCH_ON ? "on" : cfg.touch == TOUCH_OFF ? "off" : "auto", cfg.respawn ? "limited" : "original", cfg.cheats & 1 ? "on" : "off", cfg.cheats & 2 ? "on" : "off", cfg.cheats & 4 ? "on" : "off", cfg.cheats & 8 ? "on" : "off");
+    {   char l[96];
+        fprintf(f, "#\n# On-screen controls moved or resized with Options > Controls > Touch layout (touch.h)\n");
+        for (int i = 0; touch_layout_line(i, l, sizeof l); i++) fprintf(f, "%s\n", l); }
     fprintf(f, "#\n# Keyboard: which key acts as each Dreamcast pad button (key names as SDL writes them)\n");
     for (int i = 0; i < NKEYS; i++) fprintf(f, "%s = %s\n", key_cfg[i], SDL_GetScancodeName(keymap[i]));
     return fclose(f) == 0;
@@ -298,6 +301,7 @@ static int cfg_save(void) {      /* 0 if settings.ini can't be written */
 /* every option and key back to its default (not saved until cfg_save) */
 static void cfg_defaults(void) {
     cfg = cfg_default;
+    touch_layout_reset();
     memcpy(keymap, key_default, sizeof keymap);
 }
 static void cfg_load(void) {
@@ -305,6 +309,7 @@ static void cfg_load(void) {
     snprintf(cfg_path, sizeof cfg_path, "%ssettings.ini", base ? base : "");
     SDL_free(base);
     memcpy(keymap, key_default, sizeof keymap);
+    touch_layout_reset();
     FILE *f = fopen(cfg_path, "r");
     if (!f) { (void)cfg_save(); return; }
     char line[256];
@@ -328,6 +333,7 @@ static void cfg_load(void) {
         }
         else if (!SDL_strcasecmp(k, "sound_thread")) cfg.sound_thread = SDL_strcasecmp(v, "off") != 0 && strcmp(v, "0") != 0;
         else if (!SDL_strcasecmp(k, "touch_controls")) cfg.touch = !SDL_strcasecmp(v, "on") ? TOUCH_ON : !SDL_strcasecmp(v, "off") ? TOUCH_OFF : TOUCH_AUTO;
+        else if (touch_layout_set(k, v)) { }
         else if (!SDL_strcasecmp(k, "respawn")) cfg.respawn = !SDL_strcasecmp(v, "limited");
         else if (!SDL_strcasecmp(k, "save_slots")) maple_save_slots = atoi(v) >= 3 ? 6 : 2;
         else if (!SDL_strcasecmp(k, "aspect")) cfg.stretch = !SDL_strcasecmp(v, "stretch");
@@ -368,6 +374,7 @@ static void on_render(const pvr_frame *f) { render_gl_frame(f); have_frame = 1; 
 int platform_init(int argc, char **argv) {
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");   /* real pixels on scaled (125%/150%) Windows displays */
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");   /* a phone held upright showed the launcher upright */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0) { fprintf(stderr, "[sdl] %s\n", SDL_GetError()); return 0; }
     cfg_load();
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--options") || !strcmp(argv[i], "--launcher")) {   /* options.bat / launcher.bat */

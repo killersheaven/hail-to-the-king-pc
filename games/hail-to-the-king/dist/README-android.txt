@@ -18,6 +18,7 @@ Both need:
     PlayStation, Switch Pro, or a handheld's built-in controls). The touch pad
     shows when you touch the screen and hides when you use a controller;
     "touch_controls" in settings.ini (or Options > Controls) sets auto, on or off.
+    Options > Controls > Touch layout moves and resizes the buttons.
   - (optional) fewer enemies in the woods: Options > Game > Enemy respawns
   - about 1 GB free for the disc image
 

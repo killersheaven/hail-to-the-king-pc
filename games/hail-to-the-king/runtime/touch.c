@@ -6,9 +6,10 @@
  *                lifted, even if it slides off (8 directions, small dead zone)
  *   A B X Y      right, as a diamond in the Dreamcast pad's positions
  *                (bottom = A, right = B, left = X, top = Y); a finger presses whichever
- *                button it is on, and sliding across them works
+ *                button it is nearest to, and sliding across them works
  *   L / R        the top corners (the analog triggers, fully pressed)
  *   Start        bottom centre, as on the pad
+ * These are the standard places; the player can move and resize each control (touch_edit).
  * On a wide screen with the 4:3 picture, most of this sits in the black side bars.
  * The game shows the Dreamcast pad's labels and colours (touch_set_style can draw the others).
  *
@@ -19,6 +20,7 @@
 #include "touch.h"
 #include "maple.h"
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -26,39 +28,89 @@ unsigned char *hdfont_glyph(int codepoint, float px, int *w, int *h, int *xoff, 
 float hdfont_advance(int codepoint, float px);
 
 enum { MAXF = 10 };
-static struct { int used; int64_t id; float x, y; int on; } fing[MAXF];   /* on: 1 d-pad, 2 stick */
-static int mode = TOUCH_AUTO, style, shown, win_w = 1280, win_h = 720;
+static struct { int used; int64_t id; float x, y; int on; } fing[MAXF];   /* on: 1 d-pad, 2 stick, 3 a control or button of the editor */
+static int editing, mode = TOUCH_AUTO, style, shown, win_w = 1280, win_h = 720;
 
 void touch_set_mode(int m) { mode = m; }
 void touch_set_style(int s) { style = s & 3; }
 void touch_set_size(int w, int h) { if (w > 0 && h > 0) { win_w = w; win_h = h; } }
 void touch_shown_at_start(int on) { shown = on; }
-int touch_visible(void) { return mode == TOUCH_ON || (mode == TOUCH_AUTO && shown); }
+int touch_visible(void) { return editing || mode == TOUCH_ON || (mode == TOUCH_AUTO && shown); }
 void touch_physical_input(void) {
     if (mode != TOUCH_AUTO || !shown) return;
     for (int i = 0; i < MAXF; i++) if (fing[i].used) return;   /* not while a finger is down */
     shown = 0;
 }
 
-/* ---- layout (pixels) ---- */
+/* ---- layout ---- */
+enum { P_STICK, P_DPAD, P_A, P_B, P_X, P_Y, P_L, P_R, P_START, NPARTS };
+static const char *part_name[NPARTS] = { "stick", "dpad", "a", "b", "x", "y", "l", "r", "start" };
+typedef struct { int side; float x; int bottom; float y, size; } spot;   /* side: 0 left, 1 centre, 2 right */
+static const spot standard[NPARTS] = {
+    { 0, 0.215f, 1, 0.62f, 1 }, { 0, 0.255f, 1, 0.19f, 1 },
+    { 2, 0.225f, 1, 0.295f, 1 }, { 2, 0.100f, 1, 0.42f, 1 }, { 2, 0.350f, 1, 0.42f, 1 }, { 2, 0.225f, 1, 0.545f, 1 },
+    { 0, 0.160f, 0, 0.095f, 1 }, { 2, 0.160f, 0, 0.095f, 1 }, { 1, 0, 1, 0.0725f, 1 } };
+static const float half_size[NPARTS][2] = { { 0.15f, 0.15f }, { 0.14f, 0.14f }, { 0.078f, 0.078f }, { 0.078f, 0.078f },
+    { 0.078f, 0.078f }, { 0.078f, 0.078f }, { 0.12f, 0.065f }, { 0.12f, 0.065f }, { 0.095f, 0.0425f } };
+#define SMALLEST 0.6f
+#define LARGEST 2.0f
+#define OPACITY 0.7f
+static spot plan[NPARTS]; static float opacity = OPACITY; static int have_plan;
+static uint32_t changes;                              /* counts layout changes, so the overlay is drawn again */
+void touch_layout_reset(void) { memcpy(plan, standard, sizeof plan); opacity = OPACITY; have_plan = 1; changes++; }
+static float limit(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* a control in pixels: its middle, and half its width and height */
+typedef struct { float x, y, w, h; } place;
+static place where(int i) {
+    if (!have_plan) touch_layout_reset();
+    float W = (float)win_w, H = (float)win_h, s = W < H ? W : H; const spot *p = &plan[i];
+    place o = { p->side == 0 ? p->x * s : p->side == 1 ? W / 2 + p->x * s : W - p->x * s, p->bottom ? H - p->y * s : p->y * s,
+                half_size[i][0] * p->size * s, half_size[i][1] * p->size * s };
+    /* all of it on the screen, whatever screen it was made for */
+    o.x = o.w * 2 > W ? W / 2 : limit(o.x, o.w, W - o.w);
+    o.y = o.h * 2 > H ? H / 2 : limit(o.y, o.h, H - o.h);
+    return o;
+}
+static void put(int i, float x, float y) {            /* pixels -> from the nearest side */
+    float W = (float)win_w, H = (float)win_h, s = W < H ? W : H; spot *p = &plan[i];
+    p->side = fabsf(x - W / 2) < 0.12f * s ? 1 : x > W / 2 ? 2 : 0;
+    p->x = (p->side == 0 ? x : p->side == 1 ? x - W / 2 : W - x) / s;
+    p->bottom = y > H / 2; p->y = (p->bottom ? H - y : y) / s;
+    changes++;
+}
+int touch_layout_set(const char *key, const char *value) {
+    if (!have_plan) touch_layout_reset();
+    if (strncmp(key, "touch_", 6)) return 0;
+    float x, y, z; char h[8], v[8]; int end = 0;
+    if (!strcmp(key + 6, "opacity")) {
+        if (sscanf(value, "%f %n", &x, &end) != 1 || value[end] || !(x == x)) return 0;
+        opacity = limit(x, 0.2f, 1); changes++; return 1;
+    }
+    for (int i = 0; i < NPARTS; i++) if (!strcmp(key + 6, part_name[i])) {
+        if (sscanf(value, "%7s %f %7s %f %f %n", h, &x, v, &y, &z, &end) != 5 || value[end]) return 0;
+        int side = !strcmp(h, "left") ? 0 : !strcmp(h, "centre") ? 1 : !strcmp(h, "right") ? 2 : -1, bottom = !strcmp(v, "bottom");
+        if (side < 0 || (!bottom && strcmp(v, "top")) || !(fabsf(x) <= 4) || !(fabsf(y) <= 4) || !(z > 0)) return 0;   /* "nan" fails too */
+        spot p = { side, x, bottom, y, limit(z, SMALLEST, LARGEST) }; plan[i] = p; changes++; return 1;
+    }
+    return 0;
+}
+int touch_layout_line(int want, char *out, size_t n) {
+    static const char *sides[3] = { "left", "centre", "right" };
+    if (!have_plan) touch_layout_reset();
+    if (opacity != OPACITY && want-- == 0) { snprintf(out, n, "touch_opacity = %.1f", opacity); return 1; }
+    for (int i = 0; i < NPARTS; i++) {
+        const spot *p = &plan[i], *d = &standard[i];
+        if (p->side == d->side && p->x == d->x && p->bottom == d->bottom && p->y == d->y && p->size == d->size) continue;
+        if (want-- == 0) { snprintf(out, n, "touch_%s = %s %.4f %s %.4f %.1f", part_name[i], sides[p->side], p->x, p->bottom ? "bottom" : "top", p->y, p->size); return 1; }
+    }
+    return 0;
+}
 typedef struct { float dx, dy, dr;            /* d-pad centre and radius */
-                 float ax, ay, ar;            /* analog stick centre and radius */
-                 float fx[4], fy[4], fr;      /* face buttons: 0 bottom (A), 1 right (B), 2 left (X), 3 top (Y) */
-                 float lx, ly, rx, ry, tw, th;   /* L and R centres; trigger size */
-                 float sx, sy, sw, sh; } layout;  /* Start */
+                 float ax, ay, ar; } layout;  /* analog stick centre and radius */
 static layout lay(void) {
-    layout L; float W = (float)win_w, H = (float)win_h, s = W < H ? W : H;
-    L.ar = 0.13f * s; L.ax = 0.04f * s + L.ar * 1.15f; L.ay = H - 0.62f * s;
-    L.dr = 0.13f * s; L.dx = L.ax + 0.06f * s;          L.dy = H - 0.21f * s;
-    L.fr = 0.058f * s; float cx = W - 0.05f * s - 0.17f * s, cy = H - 0.42f * s, o = 0.105f * s;
-    L.fx[0] = cx;     L.fy[0] = cy + o;
-    L.fx[1] = cx + o; L.fy[1] = cy;
-    L.fx[2] = cx - o; L.fy[2] = cy;
-    L.fx[3] = cx;     L.fy[3] = cy - o;
-    L.tw = 0.22f * s; L.th = 0.09f * s;
-    L.lx = 0.04f * s + L.tw / 2; L.ly = 0.04f * s + L.th / 2;
-    L.rx = W - L.lx;             L.ry = L.ly;
-    L.sw = 0.17f * s; L.sh = 0.065f * s; L.sx = W / 2; L.sy = H - 0.03f * s - L.sh / 2;
+    place a = where(P_STICK), d = where(P_DPAD);
+    layout L = { d.x, d.y, d.w, a.x, a.y, a.w };
     return L;
 }
 static const uint16_t face_bit[4] = { MAPLE_A, MAPLE_B, MAPLE_X, MAPLE_Y };
@@ -73,29 +125,77 @@ static uint16_t dpad_dir(const layout *L, float x, float y) {
     if (dy < -k * d) b |= MAPLE_UP;
     return b;
 }
-static int in_box(float x, float y, float cx, float cy, float w, float h, float m) {
-    return fabsf(x - cx) <= w / 2 + m && fabsf(y - cy) <= h / 2 + m;
+/* how far (x, y) is from the middle of a control: 1 at its edge */
+static float reach(int i, float x, float y) {
+    place p = where(i); float dx = fabsf(x - p.x) / p.w, dy = fabsf(y - p.y) / p.h;
+    return i < P_L ? sqrtf(dx * dx + dy * dy) : dx > dy ? dx : dy;
 }
 /* the buttons the fingers hold; bit 12 = L, bit 13 = R in the returned mask for drawing */
 static uint32_t pressed(void) {
-    if (!touch_visible()) return 0;
-    layout L = lay(); uint32_t b = 0; float s = win_w < win_h ? (float)win_w : (float)win_h;
+    static const uint32_t bit[NPARTS] = { 0, 0, MAPLE_A, MAPLE_B, MAPLE_X, MAPLE_Y, 1u << 12, 1u << 13, MAPLE_START };
+    if (!touch_visible() || editing) return 0;
+    layout L = lay(); uint32_t b = 0;
     for (int i = 0; i < MAXF; i++) {
         if (!fing[i].used) continue;
-        float x = fing[i].x * win_w, y = fing[i].y * win_h;
+        float x = fing[i].x * win_w, y = fing[i].y * win_h, best = 1.3f; int hit = -1;
         if (fing[i].on == 1) { b |= dpad_dir(&L, x, y); continue; }
         if (fing[i].on == 2) continue;                /* the stick: touch_stick() */
-        for (int k = 0; k < 4; k++) {
-            float dx = x - L.fx[k], dy = y - L.fy[k];
-            if (dx * dx + dy * dy <= (L.fr * 1.35f) * (L.fr * 1.35f)) b |= face_bit[k];
-        }
-        if (in_box(x, y, L.lx, L.ly, L.tw, L.th, 0.03f * s)) b |= 1u << 12;
-        if (in_box(x, y, L.rx, L.ry, L.tw, L.th, 0.03f * s)) b |= 1u << 13;
-        if (in_box(x, y, L.sx, L.sy, L.sw, L.sh, 0.025f * s)) b |= MAPLE_START;
+        for (int k = P_A; k < NPARTS; k++) { float d = reach(k, x, y); if (d < best) { best = d; hit = k; } }
+        if (hit >= 0) b |= bit[hit];
     }
     return b;
 }
+
+/* ---- the editor: drag a control to move it, tap it to choose it; its own buttons in the middle ---- */
+enum { E_SMALLER, E_BIGGER, E_FAINTER, E_CLEARER, E_RESET, E_DONE, NTOOLS };
+static const char *tool_text[NTOOLS] = { "SMALLER", "BIGGER", "FAINTER", "CLEARER", "RESET", "DONE" };
+static int chosen = P_A, held = -1, tool = -1; static float grab_x, grab_y;   /* held: the control being dragged */
+static place tool_place(int i) {
+    float s = win_w < win_h ? (float)win_w : (float)win_h;
+    place p = { win_w / 2.0f + (i % 2 ? 0.19f : -0.19f) * s, win_h / 2.0f + (i / 2 * 0.13f - 0.09f) * s, 0.18f * s, 0.055f * s };
+    return p;
+}
+void touch_edit(int on) {
+    if (!have_plan) touch_layout_reset();
+    editing = on; chosen = P_A; held = tool = -1; changes++;
+    memset(fing, 0, sizeof fing);
+}
+int touch_editing(void) { return editing; }
+static void edit_down(float x, float y) {
+    held = tool = -1;
+    for (int i = 0; i < NTOOLS; i++) { place p = tool_place(i); if (fabsf(x - p.x) <= p.w && fabsf(y - p.y) <= p.h) tool = i; }
+    if (tool < 0) {
+        float best = 1.25f;
+        for (int i = 0; i < NPARTS; i++) { float d = reach(i, x, y); if (d < best) { best = d; held = i; } }
+        if (held >= 0) { place p = where(held); chosen = held; grab_x = p.x - x; grab_y = p.y - y; }
+    }
+    float *z = &plan[chosen].size;
+    if (tool == E_SMALLER || tool == E_BIGGER) *z = limit(roundf(*z * 10 + (tool == E_BIGGER ? 1 : -1)) / 10, SMALLEST, LARGEST);
+    if (tool == E_FAINTER || tool == E_CLEARER) opacity = limit(roundf(opacity * 10 + (tool == E_CLEARER ? 1 : -1)) / 10, 0.2f, 1);
+    if (tool == E_RESET) touch_layout_reset();
+    changes++;
+}
+static void edit_move(float x, float y) {
+    if (held < 0) return;
+    float s = win_w < win_h ? (float)win_w : (float)win_h, cx = win_w / 2.0f, cy = win_h / 2.0f;
+    place p = where(held);
+    x = limit(x + grab_x, p.w, win_w - p.w); y = limit(y + grab_y, p.h, win_h - p.h);
+    /* not under the editor's buttons, where it couldn't be picked up again */
+    if (fabsf(x - cx) < 0.38f * s && y > cy - 0.25f * s && y < cy + 0.24f * s) y = y < cy ? cy - 0.25f * s : cy + 0.24f * s;
+    put(held, x, y);
+}
+static void edit_finger(int64_t id, int down, float x, float y) {   /* one finger at a time */
+    int one = fing[0].used && fing[0].id == id;
+    if (!down) {
+        if (!one) return;
+        fing[0].used = 0; held = -1; changes++;
+        if (tool == E_DONE) touch_edit(0);
+        tool = -1;
+    } else if (one) edit_move(x * win_w, y * win_h);
+    else if (!fing[0].used) { fing[0].used = 1; fing[0].id = id; fing[0].on = 3; edit_down(x * win_w, y * win_h); }
+}
 void touch_finger(int64_t id, int down, float x, float y) {
+    if (editing) { edit_finger(id, down, x, y); return; }
     if (mode == TOUCH_OFF) return;
     int slot = -1, freeslot = -1;
     for (int i = 0; i < MAXF; i++) { if (fing[i].used && fing[i].id == id) slot = i; if (!fing[i].used && freeslot < 0) freeslot = i; }
@@ -103,18 +203,19 @@ void touch_finger(int64_t id, int down, float x, float y) {
     if (slot < 0) {                                   /* a new finger */
         if (freeslot < 0) return;
         slot = freeslot; fing[slot].used = 1; fing[slot].id = id;
-        layout L = lay(); float dx = x * win_w - L.dx, dy = y * win_h - L.dy, sx = x * win_w - L.ax, sy = y * win_h - L.ay;
-        float dd = dx * dx + dy * dy, ds = sx * sx + sy * sy;
+        float px = x * win_w, py = y * win_h, ds = reach(P_STICK, px, py), dd = reach(P_DPAD, px, py), other = 1;
+        for (int k = P_A; k < NPARTS; k++) { float d = reach(k, px, py); if (d < other) other = d; }
         fing[slot].on = 0;
-        if (ds <= (L.ar * 1.4f) * (L.ar * 1.4f) && ds <= dd) fing[slot].on = 2;
-        else if (dd <= (L.dr * 1.4f) * (L.dr * 1.4f)) fing[slot].on = 1;
+        /* a little past the edge still counts, unless the finger is on another control */
+        if (ds <= 1.4f && ds <= dd && (ds <= other || other >= 1)) fing[slot].on = 2;
+        else if (dd <= 1.4f && (dd <= other || other >= 1)) fing[slot].on = 1;
         shown = 1;
     }
     fing[slot].x = x; fing[slot].y = y;
 }
 /* the analog stick: 1 and the axes (0..255, 128 = centre) while a finger holds it */
 static int stick(float *ox, float *oy) {
-    if (!touch_visible()) return 0;
+    if (!touch_visible() || editing) return 0;
     layout L = lay();
     for (int i = 0; i < MAXF; i++) if (fing[i].used && fing[i].on == 2) {
         float x = (fing[i].x * win_w - L.ax) / L.ar, y = (fing[i].y * win_h - L.ay) / L.ar, d = sqrtf(x * x + y * y);
@@ -138,7 +239,7 @@ uint16_t touch_buttons(uint8_t *ltrig, uint8_t *rtrig) {
 
 /* ---- drawing ---- */
 static uint8_t *img; static int iw, ih, isc;
-static uint32_t last_key[6]; static int have_img;
+static uint32_t last_key[7]; static int have_img;
 
 static inline float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 static void blend(int x, int y, float r, float g, float b, float a) {   /* premultiplied "over" */
@@ -244,8 +345,8 @@ static const char *face_txt[4][4] = { { "A", "B", "X", "Y" }, { "A", "B", "X", "
 
 const uint8_t *touch_image(int *w, int *h, int *dirty) {
     float kx = 0, ky = 0; int st = stick(&kx, &ky);
-    uint32_t b = pressed(), key[6] = { (uint32_t)touch_visible(), (uint32_t)win_w, (uint32_t)win_h, (uint32_t)style, b,
-                                       st ? 1u + ((uint32_t)(int)(kx * 50 + 64) << 8) + ((uint32_t)(int)(ky * 50 + 64) << 16) : 0 };
+    uint32_t b = pressed(), key[7] = { (uint32_t)touch_visible(), (uint32_t)win_w, (uint32_t)win_h, (uint32_t)style, b,
+                                       st ? 1u + ((uint32_t)(int)(kx * 50 + 64) << 8) + ((uint32_t)(int)(ky * 50 + 64) << 16) : 0, changes };
     *dirty = !have_img || memcmp(key, last_key, sizeof key) != 0;
     if (!*dirty) { *w = iw; *h = ih; return touch_visible() ? img : NULL; }
     memcpy(last_key, key, sizeof key); have_img = 1;
@@ -254,13 +355,13 @@ const uint8_t *touch_image(int *w, int *h, int *dirty) {
     int nw = win_w / isc, nh = win_h / isc;
     if (nw != iw || nh != ih || !img) { free(img); iw = nw; ih = nh; img = malloc((size_t)iw * ih * 4); if (!img) { iw = ih = 0; return NULL; } }
     memset(img, 0, (size_t)iw * ih * 4);
-    layout L = lay(); float q = 1.0f / isc, s = (win_w < win_h ? win_w : win_h) * q;
-    col base = { 0, 0, 0, 0.30f }, edge = { 1, 1, 1, 0.45f }, lit = { 1, 1, 1, 0.35f }, white = { 1, 1, 1, 0.85f }, bright = { 1, 1, 1, 1 };
+    layout L = lay(); float q = 1.0f / isc, s = (win_w < win_h ? win_w : win_h) * q, o = opacity / OPACITY;
+    col base = { 0, 0, 0, 0.30f * o }, edge = { 1, 1, 1, 0.45f * o }, lit = { 1, 1, 1, 0.35f * o }, white = { 1, 1, 1, clamp01(0.85f * o) }, bright = { 1, 1, 1, clamp01(1.2f * o) };
     float rw = 0.008f * s;
     /* analog stick: a well and a knob that follows the finger */
     disc(L.ax * q, L.ay * q, L.ar * q, base, edge, rw);
     disc((L.ax + kx * L.ar * 0.55f) * q, (L.ay + ky * L.ar * 0.55f) * q, L.ar * q * 0.45f,
-         st ? lit : (col){ 1, 1, 1, 0.18f }, st ? bright : white, rw * 1.2f);
+         st ? lit : (col){ 1, 1, 1, 0.18f * o }, st ? bright : white, rw * 1.2f);
     /* d-pad */
     disc(L.dx * q, L.dy * q, L.dr * q, base, edge, rw);
     static const float dir[4][2] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
@@ -273,19 +374,32 @@ const uint8_t *touch_image(int *w, int *h, int *dirty) {
     /* face buttons */
     for (int k = 0; k < 4; k++) {
         int on = (b & face_bit[k]) != 0;
-        col ring = rgb(face_rgb[style][k], on ? 1.0f : 0.75f), fill = on ? rgb(face_rgb[style][k], 0.55f) : base;
-        float cx = L.fx[k] * q, cy = L.fy[k] * q, r = L.fr * q;
+        col ring = rgb(face_rgb[style][k], clamp01((on ? 1.0f : 0.75f) * o)), fill = on ? rgb(face_rgb[style][k], 0.55f * o) : base;
+        place p = where(P_A + k); float cx = p.x * q, cy = p.y * q, r = p.w * q;
         disc(cx, cy, r, fill, ring, rw * 1.4f);
-        if (style == 2) ps_symbol(k, cx, cy, r, on ? bright : rgb(face_rgb[2][k], 0.95f));
+        if (style == 2) ps_symbol(k, cx, cy, r, on ? bright : rgb(face_rgb[2][k], clamp01(0.95f * o)));
         else text(face_txt[style][k], cx, cy, r * 1.25f, on ? bright : white);
     }
     /* triggers and Start */
-    struct { float x, y, w, h; uint32_t bit; const char *t; } bx[3] = {
-        { L.lx, L.ly, L.tw, L.th, 1u << 12, "L" }, { L.rx, L.ry, L.tw, L.th, 1u << 13, "R" }, { L.sx, L.sy, L.sw, L.sh, MAPLE_START, "START" } };
+    static const uint32_t bx_bit[3] = { 1u << 12, 1u << 13, MAPLE_START }; static const char *bx_text[3] = { "L", "R", "START" };
     for (int k = 0; k < 3; k++) {
-        int on = (b & bx[k].bit) != 0;
-        shape(bx[k].x * q, bx[k].y * q, bx[k].w * q / 2, bx[k].h * q / 2, bx[k].h * q / 2, on ? lit : base, edge, rw);
-        text(bx[k].t, bx[k].x * q, bx[k].y * q, bx[k].h * q * (k == 2 ? 0.62f : 0.75f), on ? bright : white);
+        int on = (b & bx_bit[k]) != 0; place p = where(P_L + k);
+        shape(p.x * q, p.y * q, p.w * q, p.h * q, p.h * q, on ? lit : base, edge, rw);
+        text(bx_text[k], p.x * q, p.y * q, p.h * 2 * q * (k == 2 ? 0.55f : 0.65f), on ? bright : white);
+    }
+    if (editing) {
+        col gold = { 0.95f, 0.76f, 0.11f, 1 }, dark = { 0, 0, 0, 0.8f }, none = { 0, 0, 0, 0 }, full = { 1, 1, 1, 0.95f };
+        place p = where(chosen);                      /* a gold line around the chosen one */
+        float m = 0.014f * s, hw = p.w * q + m, hh = p.h * q + m;
+        shape(p.x * q, p.y * q, hw, hh, hh, none, gold, rw);
+        float cx = win_w * q / 2, cy = win_h * q / 2;
+        shape(cx, cy - 0.195f * s, 0.37f * s, 0.032f * s, 0.01f * s, dark, none, 0);
+        text("Drag to move. Tap one to resize it.", cx, cy - 0.195f * s, 0.033f * s, full);
+        for (int k = 0; k < NTOOLS; k++) {
+            place t = tool_place(k);
+            shape(t.x * q, t.y * q, t.w * q, t.h * q, 0.01f * s, tool == k ? (col){ 0.4f, 0.4f, 0.4f, 0.9f } : dark, k == E_DONE ? gold : full, rw * 0.6f);
+            text(tool_text[k], t.x * q, t.y * q, 0.05f * s, full);
+        }
     }
     *w = iw; *h = ih;
     return img;
