@@ -20,7 +20,7 @@ LEGAL SCREEN
   credit line for this port (textures folder; turn off with HD art = off).
 
 OPTIONS (options.bat, or settings.ini)
-  Three pages: Display, Controls and Cheats (Tab, or LB / RB on a controller,
+  Four pages: Display, Controls, Game and Cheats (Tab, or LB / RB on a controller,
   switches page). Hover over an option to see what it does and whether it
   works yet; unfinished ones are tagged PARTIAL or NOT YET. Defaults puts
   everything back (press Save to keep it).
@@ -30,6 +30,9 @@ OPTIONS (options.bat, or settings.ini)
   cheats (immortality, unlimited ammo, unlimited chainsaw
   fuel, Damascene blade - all off by default), HD art (an HD font drawn
   while the game runs, and the HD legal screen).
+  Game > Enemy respawns (respawn in settings.ini): Original (default) is the
+  game as it was made: on the forest paths enemies keep coming for as long as
+  you stay. Limited stops those endless waves after a few enemies.
   settings.ini only: sound_thread = on (default) runs the emulated sound chip
   on its own CPU core; set it to off if you hear stutter or crackling.
 

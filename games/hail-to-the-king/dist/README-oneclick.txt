@@ -19,6 +19,10 @@ CONTROLS
   F11 fullscreen / window, F10 render resolution, F9 4:3 / stretch,
   F12 screenshot, F8 save the 3D models on screen, Esc quit.
 
+FEWER ENEMIES IN THE WOODS
+  Options > Game > Enemy respawns: Limited stops the endless waves on the
+  forest paths after a few enemies. Original (default) is the game as made.
+
 SAVING
   Save Slot 1 and Save Slot 2 are the files vmu_a1.bin and vmu_a2.bin in this
   folder, with up to eight saves each. Put save_slots = 6 in settings.ini for

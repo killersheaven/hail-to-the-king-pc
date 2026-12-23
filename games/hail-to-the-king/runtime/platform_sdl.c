@@ -19,6 +19,7 @@
 #include "render_gl.h"
 #include "maple.h"
 #include "touch.h"
+#include "respawn.h"
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -226,9 +227,10 @@ typedef struct {
     int cheats;                 /* bit 0 immortality, 1 ammo, 2 fuel, 3 Damascene blade */
     int sound_thread;           /* 1: the emulated sound chip runs on its own CPU thread */
     int touch;                  /* touch_controls: TOUCH_OFF, TOUCH_ON or TOUCH_AUTO (touch.h) */
+    int respawn;                /* 1: endless enemy waves get a total (respawn.c) */
 } settings;
-static const settings cfg_default = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, TOUCH_AUTO };
-static settings cfg = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, TOUCH_AUTO };   /* = cfg_default */
+static const settings cfg_default = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, TOUCH_AUTO, 0 };
+static settings cfg = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, TOUCH_AUTO, 0 };   /* = cfg_default */
 /* keyboard -> Dreamcast pad (rebindable in the options window; key_* in settings.ini) */
 enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_B, K_X, K_Y, K_START, K_L, K_R, NKEYS };
 static const char *key_cfg[NKEYS] = { "key_up", "key_down", "key_left", "key_right", "key_a", "key_b", "key_x", "key_y", "key_start", "key_ltrigger", "key_rtrigger" };
@@ -281,11 +283,14 @@ static int cfg_save(void) {      /* 0 if settings.ini can't be written */
                "#\n# touch_controls: auto = an on-screen pad appears when you touch the screen and\n"
                "#   hides when you use a controller or the keyboard; on = always; off = never\n"
                "touch_controls = %s\n"
+               "#\n# respawn: original = as the game was made (on the forest paths enemies keep coming for\n"
+               "#   as long as you stay); limited = those endless waves stop after a few enemies\n"
+               "respawn = %s\n"
                "#\n# Testing cheats (on/off)\n"
                "cheat_immortality = %s\ncheat_unlimited_ammo = %s\ncheat_unlimited_fuel = %s\ncheat_damascene_blade = %s\n",
             cfg.stretch ? "stretch" : "4:3", cfg.ui_mode == 0 ? "off" : cfg.ui_mode == 2 ? "all" : "text",
             cfg.sharp ? "sharp" : "smooth", cfg.hd ? "on" : "off", prompt_names[cfg.prompts & 3], maple_save_slots,
-            cfg.sound_thread ? "on" : "off", cfg.touch == TOUCH_ON ? "on" : cfg.touch == TOUCH_OFF ? "off" : "auto", cfg.cheats & 1 ? "on" : "off", cfg.cheats & 2 ? "on" : "off", cfg.cheats & 4 ? "on" : "off", cfg.cheats & 8 ? "on" : "off");
+            cfg.sound_thread ? "on" : "off", cfg.touch == TOUCH_ON ? "on" : cfg.touch == TOUCH_OFF ? "off" : "auto", cfg.respawn ? "limited" : "original", cfg.cheats & 1 ? "on" : "off", cfg.cheats & 2 ? "on" : "off", cfg.cheats & 4 ? "on" : "off", cfg.cheats & 8 ? "on" : "off");
     fprintf(f, "#\n# Keyboard: which key acts as each Dreamcast pad button (key names as SDL writes them)\n");
     for (int i = 0; i < NKEYS; i++) fprintf(f, "%s = %s\n", key_cfg[i], SDL_GetScancodeName(keymap[i]));
     return fclose(f) == 0;
@@ -323,6 +328,7 @@ static void cfg_load(void) {
         }
         else if (!SDL_strcasecmp(k, "sound_thread")) cfg.sound_thread = SDL_strcasecmp(v, "off") != 0 && strcmp(v, "0") != 0;
         else if (!SDL_strcasecmp(k, "touch_controls")) cfg.touch = !SDL_strcasecmp(v, "on") ? TOUCH_ON : !SDL_strcasecmp(v, "off") ? TOUCH_OFF : TOUCH_AUTO;
+        else if (!SDL_strcasecmp(k, "respawn")) cfg.respawn = !SDL_strcasecmp(v, "limited");
         else if (!SDL_strcasecmp(k, "save_slots")) maple_save_slots = atoi(v) >= 3 ? 6 : 2;
         else if (!SDL_strcasecmp(k, "aspect")) cfg.stretch = !SDL_strcasecmp(v, "stretch");
         else if (!SDL_strncasecmp(k, "cheat_", 6)) { for (int i = 0; i < 4; i++) if (!SDL_strcasecmp(k, cheat_keys[i])) {
@@ -388,6 +394,7 @@ int platform_init(int argc, char **argv) {
     render_gl_set_stretch(cfg.stretch);
     render_gl_set_options(cfg.sharp, cfg.hd, cfg.prompts);
     if (!getenv("DC_CHEATS")) hw_cheats = cfg.cheats;
+    respawn_limit = getenv("DC_RESPAWN") ? !strcmp(getenv("DC_RESPAWN"), "limited") : cfg.respawn;   /* DC_RESPAWN: for tests */
     if (!getenv("DC_UIUPSCALE")) render_gl_set_ui_mode(cfg.ui_mode);
     { SDL_DisplayMode dm; if (SDL_GetDesktopDisplayMode(cfg.monitor, &dm) == 0)
         fprintf(stderr, "[sdl] monitor %d: %dx%d @ %d Hz, %s\n", cfg.monitor, dm.w, dm.h, dm.refresh_rate, cfg.fullscreen ? "fullscreen" : "windowed"); }

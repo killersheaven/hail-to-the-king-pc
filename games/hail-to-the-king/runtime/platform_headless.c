@@ -4,12 +4,14 @@
  *   DC_NOGL=1         no GL at all (fast runs; display lists are still parsed) */
 #include "platform.h"
 #include "render_gl.h"
+#include "respawn.h"
 #ifndef DC_NO_EGL
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #endif
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int png_write(const char *path, const uint8_t *rgba, int w, int h, int bottom_up);
 static int shot_every; static const char *shot_dir = ".";
@@ -51,6 +53,7 @@ static void on_render(const pvr_frame *f) {
 void platform_prepare(int *argc, char ***argv) { (void)argc; (void)argv; }
 int platform_init(int argc, char **argv) {
     (void)argc; (void)argv;
+    { const char *r = getenv("DC_RESPAWN"); respawn_limit = r && !strcmp(r, "limited"); }
     if (getenv("DC_NOGL")) return 1;
 #ifdef DC_NO_EGL
     return 1;                                  /* built without EGL (e.g. ARM64 tests under an emulator) */

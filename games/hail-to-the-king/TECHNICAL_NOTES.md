@@ -229,3 +229,76 @@ First end-to-end Android build, from the Redump disc, in a Linux container with
 - Ash has 58 clips in AZ01.DC and 47 in AZ00.DC, the copy the viewer shows. 30 frames a second is assumed.
 - Findings in sections 14 and 15 still need checking against The Cutting Room Floor: its page could not
   be read on 2026-12-21.
+
+## 16. The room scripts and the enemy waves (2026-12-22)
+
+Read from `LEVELA.JDC` and `LEVELB.JDC` on the USA disc. Not checked against The Cutting Room Floor.
+
+**JDC files** hold the rooms' logic as Java bytecode: standard JVM opcodes with big-endian operands,
+class, method and field data repacked. The header is seven little-endian u32: fields, methods,
+classes, code bytes, string bytes, dense-pool entries, pool-index entries. LEVELA has 1,655 / 2,060 /
+149 of the first three, LEVELB 1,659 / 1,997 / 142. Then, packed in this order:
+
+| Part | Where | Entry |
+|---|---|---|
+| Code | 0x38 | bytecode of every method, end to end |
+| Methods | after the code, 24 bytes each | u16 name, u16 signature (string offsets), u32 flags (low bits as in Java; bits 16 up: argument slots, `this` not counted), u16 fill, u16 class, u16 (0xFFFF where looked at), u16 max stack, u16 locals, u16 code length, u32 code offset (from 0x38; 0xFFFFFFFF = native) |
+| Fields | after the methods, 8 bytes each | not decoded; names are not stored |
+| Classes | after the fields, 20 bytes each | u16 name, u16 pool base, 2 x u16, u16 first method, u16 first field, u16 method count, u16 field count, u16 superclass, u16 self |
+| Strings | after the classes | zero-terminated |
+| Pool index | after the strings | u16 each: operand k in class C uses entry C.base + k |
+| Dense pool | after the pool index | u32 each: a method number, field number or constant |
+
+Unused u16s hold 0xCDCD, the fill value of Microsoft's debug heap. Method and class names are intact.
+
+**Rooms.** Each room is a class named after its four-character code, `SceneAB01` to `SceneBT11`, the
+same codes as its files (backgrounds in `AB01.AVI`, section 14). By their backgrounds, the rooms
+numbered 50 to 52 (AB50, AC51, AC52, AH50, AH51, AL50) are the forest paths between places.
+
+**Waves.** `SpawnCommander` (identical bytecode in both files) runs up to six waves a room: slot 0
+ammo, 1 health, 2 mushrooms, 3 to 5 enemies. A room's script gives each wave its markers, a type, and:
+
+- `spawnSetResourceMaxConcurrent`: most alive at once. A new room starts with 1.
+- `spawnSetResourceMaxCumulative`: a total, which sets flag 0x400; -1 clears the flag. **A wave whose
+  script never sets a total has none**, because a new room starts with all flags clear.
+- `spawnSetResourceSpawnInterval` / `...SpawnAndDelayInterval`: milliseconds between spawns. The timer
+  restarts at each spawn, and when an enemy dies while the most allowed are alive.
+- `spawnSetResourceSpawnRadius`; and `spawnSetResourceMaxLifetime`, which is always 0 where it is set.
+
+`spawnProcessFrame` checks these every frame. Two counters go up with each spawn: one for the room,
+compared with the total, and one for the wave, which goes back to 0 when the wave's number changes.
+Both are saved with the room (4 and 3 bits, so at most 15 and 7), as are the flags and settings.
+
+**So the endless respawning in the woods is how the game was made, not a port bug.** Every forest path
+has enemy waves with no total, and few other rooms do:
+
+| Room | Place | At once | Time between spawns |
+|---|---|---|---|
+| AC51, AH50 | forest path | 2 | 5 s |
+| AB50 | forest path | 2 | 5 or 10 s, depending on a story flag |
+| AC52 | forest path | 3, or 2 | 5 s, or 30 s when Ash's health is 35 or less; a second wave (15 s, 2 at once) can take over from the first |
+| AH51, AL50 | forest path | 2 | 60 s |
+| AK09 | cabin and yard | 2 (1 during its second wave) | 10 or 20 s, depending on a story flag |
+| AU01 | cellar | 1 | 30 s (60 s if Ash's maximum health were 50 or less) |
+| BM11 | castle courtyard | 2 | 30 s |
+| AC05 | pit, boss fight | 2 | none: the boss (`TroopLeaderBoss`) calls them |
+
+The first enemy of a wave doesn't wait for the timer. Other enemy waves have totals, from 1 to 15.
+AC52 goes easier on a hurt player: at 35 health, where the face on the HUD changes colour, it drops to
+fewer enemies and a longer wait. Mushrooms never have a total either (4 at once, 20 s).
+
+`spawnProcessFrame` also has leftovers of debug printing: two stretches that work out "every 300th
+frame" and then do nothing with it.
+
+**The `respawn = limited` option** (`runtime/respawn.c`, off by default) rewrites one of those stretches in
+RAM, as the file is read, so that an enemy wave with an interval and no total stops after twice its
+most-at-once number, counted with the game's own per-wave counter: 4 enemies on most forest paths, up to
+6 in AC52. The three other rooms in the table with an interval (AK09, AU01, BM11) are limited the same way.
+Nothing new goes into a save. Because the counter is stored with the room, a path that has used up its
+enemies stays quiet when Ash comes back. Boss helpers, waves with a total and items are unchanged.
+
+Checked with `tests/respawn_sim.py`, which runs the disc's own bytecode in a small interpreter: 100 room and
+wave-number combinations, ten minutes each, then a save, a reload and ten minutes more. The 12 endless
+ones stop at 6, 4 or 2 (without the option, 10 to 120 enemies in ten minutes when each is killed after a
+second); the rest are identical with and without it. The game itself loads a save and runs with the
+option on, but nobody has played the forest paths with it yet.

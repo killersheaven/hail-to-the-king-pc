@@ -13,6 +13,7 @@
  *   0x8C0000E0 system    r4: 1 = exit to BIOS menu
  */
 #include "sh4ctx.h"
+#include "respawn.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -52,6 +53,11 @@ static int32_t gd_exec(uint32_t cmd, uint32_t params, uint32_t *bytes) {
         }
         *bytes = p1 * 2048;
         { void text_patch(uint32_t a, uint32_t len); text_patch(p2, p1 * 2048); }
+        {   /* respawn = limited: the room scripts, as they land in RAM (respawn.c) */
+            uint32_t at = p2 & 0x00FFFFFFu, n = p1 * 2048;
+            if (n > 0x01000000u - at) n = 0x01000000u - at;
+            if (respawn_patch(dc_ram + at, n)) fprintf(stderr, "[respawn] endless enemy waves capped (scripts read to %08X)\n", p2);
+        }
         if (bios_log) fprintf(stderr, "[gd] read FAD %u x%u -> %08X\n", p0, p1, p2);
         return 0;
     }
