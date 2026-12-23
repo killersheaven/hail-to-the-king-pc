@@ -6,7 +6,7 @@ Notes on the game and on how this port works. File and RAM addresses are for the
 
 - **SDK:** Sega Katana (not Windows CE). `IP.BIN` says `SEGAKATANA`; build stamp "DC build: Dec 11 2000".
 - **Compiler (from LNK.TMP):** Hitachi-mode GCC, `-m4-single-only -ml -O2 -ffast-math` → FPU almost always single precision.
-- **Libraries linked (LNK.SUB):** Shinobi (system), Kamui2 (graphics), CRI Middleware (Sofdec video, ADX, `sg_mw2k2`, `sg_sd2`), Audio64 (sound), Duck TrueMotion (`.AVI` cutscenes), `sh4nlfzz` math.
+- **Libraries linked (LNK.SUB):** Shinobi (system), Kamui2 (graphics), CRI Middleware (Sofdec video, ADX, `sg_mw2k2`, `sg_sd2`), Audio64 (sound), Duck TrueMotion (`.AVI` room backgrounds, section 14), `sh4nlfzz` math.
 - **Game source modules:** cross-platform engine `x*.o`, Dreamcast layer `dc*.o`, script interpreter `J*.o` (`JInterpr`, `JThread`, …), `My*.o` (file/DMA/IRQ).
 - **Memory:** loads at `0x8C010000`; entry stub sets CCR then jumps to `0x8C05BEF8`. Code ≈ `0x8C010000–0x8C0BE000`; CRI middleware first, game ≈ `0x8C05D000–0x8C0A5000`, Audio64 ≈ `0x8C0A5E00–0x8C0AE...`.
 - **BIOS vectors used:** `0x8C0000B0` sysinfo, `B4` font, `B8` flash, `BC` GD-ROM (stubs at `0x8C0AF20C+`, r7 = function, r6 = super), `E0` system (r4=1 → exit to BIOS menu).
@@ -32,7 +32,7 @@ Debug aids: `DC_TRAP_ROM=1` (SIGTRAP on BIOS-ROM reads, run under gdb), `DC_DUMP
 - **.DC container**: 0x14: data size, 0x14: count at +20, chunk table at 0x18 of {u32 type, u32 flag (1 = VRAM texture block), u32 offset, u32 size}. type = (kind<<23) | (object<<12) | extra. Ash = object 0x24 in AZ00/AZ01/BZ01: kind 0 = mesh, 1 = skeleton, 2 = ?, 3 = animations (58).
 - **Mesh chunk**: u32 nparts, nparts u32 offsets; part = {0, nv, nv, ntri} + nv*(x,y,z,u,v f32) + nv*normal(3 f32) + nv*u16 bone + ntri*3 u16 indices. Vertices are bone-local. Part 0 = body; Ash's parts 1-13 are alternate hands (bones 6/7, 9/10).
 - **Skeleton chunk**: u32 type, u32 nbones, u32 ?, then per bone 4x4 local matrix (16 f32) + translation (3 f32) + i32 parent. Bind world = L (with row 3 = translation) * world[parent]. Rebuilds Ash in T-pose correctly (tools/models/dcmodel.py).
-- Open: which flag-1 texture chunk / TCW each mesh uses; other object kinds (enemies) may use other kind numbers; animation format.
+- Open: which flag-1 texture chunk / TCW each mesh uses. Animations: section 15.
 - **Textures** (flag-1 chunks): 16-byte prefix (first word = table type) + PVRT block (pixel fmt byte 8: 0 1555, 1 565, 2 4444, 3 YUV422; data fmt byte 9: 1 twiddled, 9 rectangle, 13 twiddled rectangle). A character's texture = the flag-1 chunk with the same object number. Formats seen: YUV rect (109), YUV twiddled (26), 1555 tw-rect (21), 4444 tw-rect (2).
 - **Character rule** (models.c `models_scan`): mesh chunk with kind even and extra = 0, skeleton at type + (1<<23), and a texture with the same object -> 35 characters across the disc (most in AZ00.DC). Kind 22 meshes (0xB...) are small multi-quad things (HUD/effects?), not characters.
 - **Build 14**: launcher Extras > Models (models.c + options_ui.c, SDL_RenderGeometry, painter-sorted, UVs shifted into 0..1 per triangle since SDL can't repeat). Names are descriptions by look (mnames table). Alternate parts (Ash's 13 hands) hidden except the first per bone set; Enter shows all.
@@ -195,3 +195,110 @@ First end-to-end Android build, from the Redump disc, in a Linux container with
   ThreadSanitizer stalling sound under its slowdown).
 - Deterministic runs (`DC_VCLOCK`) and the headless build keep stepping the sound side from the
   game's poll loop, so RAM-dump comparisons between builds still work.
+
+## 14. The .AVI files are room backgrounds (2026-12-21)
+
+- The 62 `.AVI` files (320x240, fourcc `TM2X`, no sound track) are not cutscenes. Each is a bank of
+  the pre-rendered backgrounds of one area or menu, one short loop per camera, end to end. Static
+  cameras repeat one picture; others animate fog or torches. `AA01.AVI` and `BB01.AVI` hold the
+  TrueMotion / Sofdec licence card.
+- Loops start on multiples of 15 pictures in the banks looked at. Nothing found in the file marks
+  them, so `options_ui.c` splits on change: share of pixels whose green moves by more than 8. Over the
+  whole disc no step falls between 11.9% (within a loop) and 14.2% (new camera); the cut is at 13%.
+- **TM2X frame:** chunks of be32 tag `0xA00001tt`, be32 size, payload. `06` picture (starts with be32
+  size - 4, which also seeds the XOR key of the later set-up chunks), `15` header, `09` tile width,
+  `02` delta tables, `0B` block shapes, `0A` codebook (256 entries of up to 8 symbols: fixed-width
+  codes for variable-length strings). Details in `runtime/tm2x.c`.
+- The 25-row block-shape table is in the game's own decoder, `1ST_READ.BIN` offset `0xAFDF8` (i32).
+- Every picture on this disc is a key picture. The decoder's motion copy is therefore untested on real data.
+- Checked: all 62 files give exactly the picture count in their headers with none damaged, and 720 runs
+  on corrupted files, with guard pages, had no bad memory access. Not compared bit for bit with
+  the game's own decoder output.
+- The format was learned from a description of NihAV's TM2X decoder; the code here is our own.
+
+## 15. Character animations (2026-12-21)
+
+- Chunk type = the mesh's + (3 << 23), with a non-zero low 12 bits. u32 count, u32 offsets, clips.
+- **Clip:** 40-byte header (u16 at 20: frames, bones, events A, events B), then one f32 per frame for
+  each curve: root position x, y, z, then rotation x, y, z in degrees for each bone, then 36 bytes per
+  event A and 20 per event B (contents not decoded). This gives the exact size of all 2,034 character
+  clips on the disc, and the bone count always matches the skeleton.
+- **Pose:** local = Rx * Ry * Rz * rest matrix (row vectors), the root's translation replaced by the
+  curve. Order chosen by which one holds the lowest bone steadiest over 24 clips each of Ash and the
+  skeleton (y-x-z is as good for Ash, x-y-z clearly best for the skeleton), and by eye.
+- Ash has 58 clips in AZ01.DC and 47 in AZ00.DC, the copy the viewer shows. 30 frames a second is assumed.
+- Findings in sections 14 and 15 still need checking against The Cutting Room Floor: its page could not
+  be read on 2026-12-21.
+
+## 16. The room scripts and the enemy waves (2026-12-22)
+
+Read from `LEVELA.JDC` and `LEVELB.JDC` on the USA disc. Not checked against The Cutting Room Floor.
+
+**JDC files** hold the rooms' logic as Java bytecode: standard JVM opcodes with big-endian operands,
+class, method and field data repacked. The header is seven little-endian u32: fields, methods,
+classes, code bytes, string bytes, dense-pool entries, pool-index entries. LEVELA has 1,655 / 2,060 /
+149 of the first three, LEVELB 1,659 / 1,997 / 142. Then, packed in this order:
+
+| Part | Where | Entry |
+|---|---|---|
+| Code | 0x38 | bytecode of every method, end to end |
+| Methods | after the code, 24 bytes each | u16 name, u16 signature (string offsets), u32 flags (low bits as in Java; bits 16 up: argument slots, `this` not counted), u16 fill, u16 class, u16 (0xFFFF where looked at), u16 max stack, u16 locals, u16 code length, u32 code offset (from 0x38; 0xFFFFFFFF = native) |
+| Fields | after the methods, 8 bytes each | not decoded; names are not stored |
+| Classes | after the fields, 20 bytes each | u16 name, u16 pool base, 2 x u16, u16 first method, u16 first field, u16 method count, u16 field count, u16 superclass, u16 self |
+| Strings | after the classes | zero-terminated |
+| Pool index | after the strings | u16 each: operand k in class C uses entry C.base + k |
+| Dense pool | after the pool index | u32 each: a method number, field number or constant |
+
+Unused u16s hold 0xCDCD, the fill value of Microsoft's debug heap. Method and class names are intact.
+
+**Rooms.** Each room is a class named after its four-character code, `SceneAB01` to `SceneBT11`, the
+same codes as its files (backgrounds in `AB01.AVI`, section 14). By their backgrounds, the rooms
+numbered 50 to 52 (AB50, AC51, AC52, AH50, AH51, AL50) are the forest paths between places.
+
+**Waves.** `SpawnCommander` (identical bytecode in both files) runs up to six waves a room: slot 0
+ammo, 1 health, 2 mushrooms, 3 to 5 enemies. A room's script gives each wave its markers, a type, and:
+
+- `spawnSetResourceMaxConcurrent`: most alive at once. A new room starts with 1.
+- `spawnSetResourceMaxCumulative`: a total, which sets flag 0x400; -1 clears the flag. **A wave whose
+  script never sets a total has none**, because a new room starts with all flags clear.
+- `spawnSetResourceSpawnInterval` / `...SpawnAndDelayInterval`: milliseconds between spawns. The timer
+  restarts at each spawn, and when an enemy dies while the most allowed are alive.
+- `spawnSetResourceSpawnRadius`; and `spawnSetResourceMaxLifetime`, which is always 0 where it is set.
+
+`spawnProcessFrame` checks these every frame. Two counters go up with each spawn: one for the room,
+compared with the total, and one for the wave, which goes back to 0 when the wave's number changes.
+Both are saved with the room (4 and 3 bits, so at most 15 and 7), as are the flags and settings.
+
+**So the endless respawning in the woods is how the game was made, not a port bug.** Every forest path
+has enemy waves with no total, and few other rooms do:
+
+| Room | Place | At once | Time between spawns |
+|---|---|---|---|
+| AC51, AH50 | forest path | 2 | 5 s |
+| AB50 | forest path | 2 | 5 or 10 s, depending on a story flag |
+| AC52 | forest path | 3, or 2 | 5 s, or 30 s when Ash's health is 35 or less; a second wave (15 s, 2 at once) can take over from the first |
+| AH51, AL50 | forest path | 2 | 60 s |
+| AK09 | cabin and yard | 2 (1 during its second wave) | 10 or 20 s, depending on a story flag |
+| AU01 | cellar | 1 | 30 s (60 s if Ash's maximum health were 50 or less) |
+| BM11 | castle courtyard | 2 | 30 s |
+| AC05 | pit, boss fight | 2 | none: the boss (`TroopLeaderBoss`) calls them |
+
+The first enemy of a wave doesn't wait for the timer. Other enemy waves have totals, from 1 to 15.
+AC52 goes easier on a hurt player: at 35 health, where the face on the HUD changes colour, it drops to
+fewer enemies and a longer wait. Mushrooms never have a total either (4 at once, 20 s).
+
+`spawnProcessFrame` also has leftovers of debug printing: two stretches that work out "every 300th
+frame" and then do nothing with it.
+
+**The `respawn = limited` option** (`runtime/respawn.c`, off by default) rewrites one of those stretches in
+RAM, as the file is read, so that an enemy wave with an interval and no total stops after twice its
+most-at-once number, counted with the game's own per-wave counter: 4 enemies on most forest paths, up to
+6 in AC52. The three other rooms in the table with an interval (AK09, AU01, BM11) are limited the same way.
+Nothing new goes into a save. Because the counter is stored with the room, a path that has used up its
+enemies stays quiet when Ash comes back. Boss helpers, waves with a total and items are unchanged.
+
+Checked with `tests/respawn_sim.py`, which runs the disc's own bytecode in a small interpreter: 100 room and
+wave-number combinations, ten minutes each, then a save, a reload and ten minutes more. The 12 endless
+ones stop at 6, 4 or 2 (without the option, 10 to 120 enemies in ten minutes when each is killed after a
+second); the rest are identical with and without it. The game itself loads a save and runs with the
+option on, but nobody has played the forest paths with it yet.

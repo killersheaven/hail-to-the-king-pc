@@ -1,4 +1,4 @@
-Evil Dead: Hail to the King - unofficial Android build, v0.17.0
+Evil Dead: Hail to the King - unofficial Android build, v0.18.0
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3
 
 There are two versions of the app. They install side by side, so you can keep both:
@@ -14,8 +14,11 @@ There are two versions of the app. They install side by side, so you can keep bo
 
 Both need:
   - a 64-bit Android phone or handheld, Android 7 or newer (12+ recommended)
-  - a game controller (Bluetooth or USB: Xbox, PlayStation, Switch Pro, or a
-    handheld's built-in controls). There are no touch controls yet.
+  - the on-screen touch controls, or a game controller (Bluetooth or USB: Xbox,
+    PlayStation, Switch Pro, or a handheld's built-in controls). The touch pad
+    shows when you touch the screen and hides when you use a controller;
+    "touch_controls" in settings.ini (or Options > Controls) sets auto, on or off.
+  - (optional) fewer enemies in the woods: Options > Game > Enemy respawns
   - about 1 GB free for the disc image
 
 1. INSTALL THE APP

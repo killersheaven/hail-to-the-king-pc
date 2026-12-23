@@ -4,7 +4,44 @@ Version numbers: `0.<build>.<fix>` until the game runs stably on Windows, Linux 
 and is fully polished, which will be 1.0.0. The test builds before the first public release
 were numbered 1–14, so the first release is 0.14.0.
 
-## v0.17.0 — (unreleased)
+## v0.18.0 — (unreleased)
+
+- New in Extras: **Rooms**, the game's pre-rendered backgrounds, one camera at a time. They come
+  from the disc's 62 `.AVI` files (Duck TrueMotion 2X), which earlier notes listed as movies that
+  didn't play. They aren't movies, so Cutscenes was already complete with its 56.
+- Models play their animations: Tab, or LB / RB on a controller, picks one.
+- New `build-oneclick.bat`: a Windows program with no game code inside that prepares the game
+  from your own disc each time it starts.
+- `build.bat` no longer updates a folder that is a git checkout, which could overwrite commits
+  that weren't on GitHub yet.
+- The log now says when a run ended because its window was closed or Escape was pressed.
+- L and R on controllers with on/off triggers: LB / RB, and on Android L2 / R2 sent as buttons
+  (handhelds such as the NOVA with analog triggers turned off), now count as fully pressed L / R.
+  Analog triggers work as before.
+- **Touch controls** (Android, and touch screens on PC): a see-through Dreamcast pad over the
+  picture, laid out like the real controller and mostly in the black bars beside the 4:3 image:
+  analog stick upper left, d-pad below it (a finger that lands on either keeps it until lifted),
+  A B X Y on the right in Dreamcast colours, the L and R triggers, and Start. `touch_controls` in `settings.ini`, or Options > Controls: auto (default: shown
+  when you touch the screen, hidden when you use a controller or the keyboard; on Android it
+  starts shown if no controller is connected), on or off. Tested on PC with simulated touches
+  and a self-test (`tests/touch_test.c`); not yet tried on a phone.
+- New option **Enemy respawns** (Options > Game, or `respawn` in `settings.ini`), off by default. On the
+  forest paths the original game sends enemies for as long as you stay, on some paths every 5 seconds.
+  `limited` stops those endless waves after a few enemies (4 on most paths), and they stay gone when
+  you come back. The same goes for the cabin yard, a cellar and the castle courtyard, the only other
+  rooms with endless waves. Boss fights, item drops and all other enemies don't change
+  ([issue 8](https://github.com/killersheaven/hail-to-the-king-pc/issues/8)). Checked against the
+  game's own scripts; not yet played through.
+- Our credit line now reads "RECOMPILED BY KILLERS' HEAVEN, 2026" on the start-up splash and at the
+  bottom of the legal screen, the standard line for Killers' Heaven releases. The original notices on the
+  legal screen are unchanged.
+- Technical notes: the format of the game's room scripts (`.JDC`) and how its enemy waves work.
+- Test switches: `DC_RESPAWN=limited|original` overrides that option, `DC_HIDDEN=1` runs with no
+  window on screen, `DC_WINSHOT=N` saves the picture every Nth frame (`winshot_<field>.png`),
+  `DC_TOUCH=on|off|auto` and `DC_TOUCH_SIM=x,y` (one finger held at that spot) for the touch
+  controls.
+
+## v0.17.0 — pre-release (2026-12-06)
 
 Hail to the King now runs on Windows, Linux and Android (tested on a Retroid Pocket NOVA
 handheld). 1.0 is kept for a fully polished release. Known gaps are unchanged: the AVI movies, model animations in the

@@ -18,6 +18,8 @@
 #include "platform.h"
 #include "render_gl.h"
 #include "maple.h"
+#include "touch.h"
+#include "respawn.h"
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -224,9 +226,11 @@ typedef struct {
     int sharp, hd, prompts;     /* texture_filter, hd_textures, button_prompts */
     int cheats;                 /* bit 0 immortality, 1 ammo, 2 fuel, 3 Damascene blade */
     int sound_thread;           /* 1: the emulated sound chip runs on its own CPU thread */
+    int touch;                  /* touch_controls: TOUCH_OFF, TOUCH_ON or TOUCH_AUTO (touch.h) */
+    int respawn;                /* 1: endless enemy waves get a total (respawn.c) */
 } settings;
-static const settings cfg_default = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1 };
-static settings cfg = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1 };   /* = cfg_default */
+static const settings cfg_default = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, TOUCH_AUTO, 0 };
+static settings cfg = { 1, 0, 1280, 960, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, TOUCH_AUTO, 0 };   /* = cfg_default */
 /* keyboard -> Dreamcast pad (rebindable in the options window; key_* in settings.ini) */
 enum { K_UP, K_DOWN, K_LEFT, K_RIGHT, K_A, K_B, K_X, K_Y, K_START, K_L, K_R, NKEYS };
 static const char *key_cfg[NKEYS] = { "key_up", "key_down", "key_left", "key_right", "key_a", "key_b", "key_x", "key_y", "key_start", "key_ltrigger", "key_rtrigger" };
@@ -276,11 +280,17 @@ static int cfg_save(void) {      /* 0 if settings.ini can't be written */
                "#\n# sound_thread: on = the emulated sound chip runs on its own CPU core (faster,\n"
                "#   especially on handhelds and phones); off = everything on one core as before\n"
                "sound_thread = %s\n"
+               "#\n# touch_controls: auto = an on-screen pad appears when you touch the screen and\n"
+               "#   hides when you use a controller or the keyboard; on = always; off = never\n"
+               "touch_controls = %s\n"
+               "#\n# respawn: original = as the game was made (on the forest paths enemies keep coming for\n"
+               "#   as long as you stay); limited = those endless waves stop after a few enemies\n"
+               "respawn = %s\n"
                "#\n# Testing cheats (on/off)\n"
                "cheat_immortality = %s\ncheat_unlimited_ammo = %s\ncheat_unlimited_fuel = %s\ncheat_damascene_blade = %s\n",
             cfg.stretch ? "stretch" : "4:3", cfg.ui_mode == 0 ? "off" : cfg.ui_mode == 2 ? "all" : "text",
             cfg.sharp ? "sharp" : "smooth", cfg.hd ? "on" : "off", prompt_names[cfg.prompts & 3], maple_save_slots,
-            cfg.sound_thread ? "on" : "off", cfg.cheats & 1 ? "on" : "off", cfg.cheats & 2 ? "on" : "off", cfg.cheats & 4 ? "on" : "off", cfg.cheats & 8 ? "on" : "off");
+            cfg.sound_thread ? "on" : "off", cfg.touch == TOUCH_ON ? "on" : cfg.touch == TOUCH_OFF ? "off" : "auto", cfg.respawn ? "limited" : "original", cfg.cheats & 1 ? "on" : "off", cfg.cheats & 2 ? "on" : "off", cfg.cheats & 4 ? "on" : "off", cfg.cheats & 8 ? "on" : "off");
     fprintf(f, "#\n# Keyboard: which key acts as each Dreamcast pad button (key names as SDL writes them)\n");
     for (int i = 0; i < NKEYS; i++) fprintf(f, "%s = %s\n", key_cfg[i], SDL_GetScancodeName(keymap[i]));
     return fclose(f) == 0;
@@ -317,6 +327,8 @@ static void cfg_load(void) {
             else if (sscanf(v, "%dx", &a) == 1 && a >= 1 && a <= 8) cfg.render_mode = a;
         }
         else if (!SDL_strcasecmp(k, "sound_thread")) cfg.sound_thread = SDL_strcasecmp(v, "off") != 0 && strcmp(v, "0") != 0;
+        else if (!SDL_strcasecmp(k, "touch_controls")) cfg.touch = !SDL_strcasecmp(v, "on") ? TOUCH_ON : !SDL_strcasecmp(v, "off") ? TOUCH_OFF : TOUCH_AUTO;
+        else if (!SDL_strcasecmp(k, "respawn")) cfg.respawn = !SDL_strcasecmp(v, "limited");
         else if (!SDL_strcasecmp(k, "save_slots")) maple_save_slots = atoi(v) >= 3 ? 6 : 2;
         else if (!SDL_strcasecmp(k, "aspect")) cfg.stretch = !SDL_strcasecmp(v, "stretch");
         else if (!SDL_strncasecmp(k, "cheat_", 6)) { for (int i = 0; i < 4; i++) if (!SDL_strcasecmp(k, cheat_keys[i])) {
@@ -329,6 +341,20 @@ static void cfg_load(void) {
     fclose(f);
 }
 #include "options_ui.c"
+/* Windows takes the window icon from the .exe and Android from the app, so only the rest need this. */
+#if !defined(_WIN32) && !defined(__ANDROID__)
+#include "icon_png.h"
+static void set_window_icon(SDL_Window *w) {
+    int iw, ih, n;
+    unsigned char *px = stbi_load_from_memory(icon_png, (int)sizeof icon_png, &iw, &ih, &n, 4);
+    if (!px) return;
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(px, iw, ih, 32, iw * 4, SDL_PIXELFORMAT_RGBA32);
+    if (s) { SDL_SetWindowIcon(w, s); SDL_FreeSurface(s); }
+    stbi_image_free(px);
+}
+#else
+static void set_window_icon(SDL_Window *w) { (void)w; }
+#endif
 static char osd[96];                   /* last setting change, shown in the window title */
 static void show_setting(const char *msg) {
     SDL_strlcpy(osd, msg, sizeof osd);
@@ -356,6 +382,7 @@ int platform_init(int argc, char **argv) {
     if (getenv("DC_WINDOWED")) cfg.fullscreen = 0;
     if (cfg.monitor < 0 || cfg.monitor >= SDL_GetNumVideoDisplays()) cfg.monitor = 0;
     Uint32 wflags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    if (getenv("DC_HIDDEN")) { wflags = (wflags & ~SDL_WINDOW_FULLSCREEN_DESKTOP) | SDL_WINDOW_HIDDEN; cfg.fullscreen = 0; }   /* tests: no window on screen */
     win = SDL_CreateWindow("Evil Dead: Hail to the King", SDL_WINDOWPOS_CENTERED_DISPLAY(cfg.monitor), SDL_WINDOWPOS_CENTERED_DISPLAY(cfg.monitor),
                            cfg.win_w, cfg.win_h, wflags);
     if (!win) { fprintf(stderr, "[sdl] window: %s\n", SDL_GetError()); return 0; }
@@ -374,6 +401,7 @@ int platform_init(int argc, char **argv) {
         desktop = 1;
     }
     if (!ctx) { fprintf(stderr, "[sdl] no OpenGL context: %s\n", SDL_GetError()); return 0; }
+    set_window_icon(win);
     SDL_GL_SetSwapInterval(0);           /* the game paces itself on its own vblank interrupts */
     int scale = getenv("DC_SCALE") ? atoi(getenv("DC_SCALE")) : 2;
     if (!render_gl_init(getproc, scale, desktop)) return 0;
@@ -381,6 +409,7 @@ int platform_init(int argc, char **argv) {
     render_gl_set_stretch(cfg.stretch);
     render_gl_set_options(cfg.sharp, cfg.hd, cfg.prompts);
     if (!getenv("DC_CHEATS")) hw_cheats = cfg.cheats;
+    respawn_limit = getenv("DC_RESPAWN") ? !strcmp(getenv("DC_RESPAWN"), "limited") : cfg.respawn;   /* DC_RESPAWN: for tests */
     if (!getenv("DC_UIUPSCALE")) render_gl_set_ui_mode(cfg.ui_mode);
     { SDL_DisplayMode dm; if (SDL_GetDesktopDisplayMode(cfg.monitor, &dm) == 0)
         fprintf(stderr, "[sdl] monitor %d: %dx%d @ %d Hz, %s\n", cfg.monitor, dm.w, dm.h, dm.refresh_rate, cfg.fullscreen ? "fullscreen" : "windowed"); }
@@ -393,6 +422,15 @@ int platform_init(int argc, char **argv) {
         else fprintf(stderr, "[sdl] no audio device: %s\n", SDL_GetError());
     }
     for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
+    {   /* touch controls (touch.c); DC_TOUCH=on/off/auto overrides settings.ini for tests */
+        const char *t = getenv("DC_TOUCH"); int m = cfg.touch;
+        if (t) m = !SDL_strcasecmp(t, "on") ? TOUCH_ON : !SDL_strcasecmp(t, "off") ? TOUCH_OFF : TOUCH_AUTO;
+        touch_set_mode(m); touch_set_style(0);       /* always the Dreamcast pad (touch_set_style keeps the others for tests) */
+#ifdef __ANDROID__
+        touch_shown_at_start(!pad);        /* a phone with no controller: show the pad from the start */
+#endif
+        fprintf(stderr, "[touch] controls %s\n", m == TOUCH_ON ? "on" : m == TOUCH_OFF ? "off" : "auto");
+    }
     if (!getenv("DC_NOSPLASH")) {         /* Killers' Heaven splash: ~3 s with a fade, any key or button skips */
         Uint32 t0 = SDL_GetTicks();
         for (int done = 0; !done; ) {
@@ -427,7 +465,10 @@ void platform_vblank(void) {
     audio_pump();
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_AC_BACK))) exit(0);
+        if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_AC_BACK))) {
+            fprintf(stderr, "[exit] %s\n", e.type == SDL_QUIT ? "window closed" : "Escape or Back pressed");
+            exit(0);
+        }
         if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F11) {
             Uint32 fs = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
             SDL_SetWindowFullscreen(win, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -462,6 +503,9 @@ void platform_vblank(void) {
             fprintf(stderr, "[sdl] saved %s\n", p);
         }
         if (e.type == SDL_CONTROLLERDEVICEADDED && !pad) pad = SDL_GameControllerOpen(e.cdevice.which);
+        if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP)
+            touch_finger((int64_t)e.tfinger.fingerId, e.type != SDL_FINGERUP, e.tfinger.x, e.tfinger.y);
+        if ((e.type == SDL_KEYDOWN && !e.key.repeat) || e.type == SDL_CONTROLLERBUTTONDOWN) touch_physical_input();
     }
     const Uint8 *k = SDL_GetKeyboardState(NULL);
     maple_pad_t p = { key_buttons(), k[keymap[K_R]] ? 255 : 0, k[keymap[K_L]] ? 255 : 0, 0x80, 0x80 };
@@ -476,9 +520,23 @@ void platform_vblank(void) {
         int lx = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), ly = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
         if (lt > p.ltrig * 128) p.ltrig = (uint8_t)(lt >> 7);
         if (rt > p.rtrig * 128) p.rtrig = (uint8_t)(rt >> 7);
+        /* on/off triggers: LB/RB, and (Android) L2/R2 sent as keys, which SDL gives as joystick
+           buttons 15/16 without mapping them to the trigger axes; either counts as fully pressed */
+        int ldig = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        int rdig = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+#ifdef __ANDROID__
+        { SDL_Joystick *js = SDL_GameControllerGetJoystick(pad);
+          if (js && SDL_JoystickNumButtons(js) > 16) { ldig |= SDL_JoystickGetButton(js, 15); rdig |= SDL_JoystickGetButton(js, 16); } }
+#endif
+        if (ldig) p.ltrig = 255;
+        if (rdig) p.rtrig = 255;
         if (lx < -4000 || lx > 4000) p.joyx = (uint8_t)((lx + 32768) >> 8);
         if (ly < -4000 || ly > 4000) p.joyy = (uint8_t)((ly + 32768) >> 8);
     }
+    {   static int sim; float sx, sy;      /* test: DC_TOUCH_SIM=x,y holds one finger there (0..1 of the window) */
+        if (!sim && getenv("DC_TOUCH_SIM") && sscanf(getenv("DC_TOUCH_SIM"), "%f,%f", &sx, &sy) == 2) { touch_finger(-1, 1, sx, sy); sim = 1; } }
+    p.buttons |= touch_buttons(&p.ltrig, &p.rtrig);
+    { uint8_t jx, jy; if (touch_stick(&jx, &jy)) { p.joyx = jx; p.joyy = jy; } }
     extern int render_frame3d;
     if (!getenv("DC_INPUT")) maple_pad = p;
     if (cfg_dirty && !(SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK)) { cfg_dirty = 0; cfg_save(); }   /* window resized: remember the size */
@@ -501,6 +559,21 @@ void platform_vblank(void) {
             }
         }
         render_gl_present(w, h);
+        {   int ow, oh, dirty; touch_set_size(w, h);
+            const uint8_t *ov = touch_image(&ow, &oh, &dirty);
+            render_gl_overlay(ov, ow, oh, dirty, w, h);
+            /* test: DC_WINSHOT=N saves the window as shown (overlay included) every Nth frame, winshot_<field>.png */
+            static int shown_frames, every = -1; if (every < 0) every = getenv("DC_WINSHOT") ? atoi(getenv("DC_WINSHOT")) : 0;
+            if (every > 0 && ++shown_frames % every == 0) {
+                int png_write(const char *path, const uint8_t *rgba, int w, int h, int bottom_up);
+                uint64_t dc_frame_count(void);
+                uint8_t *buf = malloc((size_t)w * h * 4);
+                if (buf) { char nm[64]; snprintf(nm, sizeof nm, "winshot_%06llu.png", (unsigned long long)dc_frame_count());
+                    if (getenv("DC_HIDDEN")) { int fw, fh; render_gl_read(NULL, &fw, &fh); uint8_t *b2 = realloc(buf, (size_t)fw * fh * 4);
+                        if (b2) { buf = b2; render_gl_read(buf, &fw, &fh); png_write(nm, buf, fw, fh, 1); } }   /* the game's picture (no overlay) */
+                    else { render_gl_read_window(buf, w, h); png_write(nm, buf, w, h, 1); }
+                    free(buf); }
+            } }
         SDL_GL_SwapWindow(win);
         have_frame = 0;
     }

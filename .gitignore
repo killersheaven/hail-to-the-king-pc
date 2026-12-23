@@ -3,6 +3,7 @@
 # outputs
 pc-build/
 pc-build-linux/
+oneclick-build/
 games/*/build/
 games/*/captures/
 # anything read from the player's disc
@@ -20,6 +21,7 @@ games/*/notes/func_strings.json
 *.chd
 # per-player files
 settings.ini
+disc.txt
 vmu_*.bin
 log.txt
 __pycache__/

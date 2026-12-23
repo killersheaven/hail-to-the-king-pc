@@ -7,7 +7,7 @@ a reimplementation of the Dreamcast's graphics, sound and controller hardware.
 **No game data is included.** You build the game on your own computer from your own disc image,
 and it reads everything (models, sound, movies) from that disc while it runs.
 
-Current version: **v0.17.0** — see [CHANGELOG.md](CHANGELOG.md).
+Current version: **v0.18.0** — see [CHANGELOG.md](CHANGELOG.md).
 
 ## What you get
 
@@ -17,8 +17,9 @@ Current version: **v0.17.0** — see [CHANGELOG.md](CHANGELOG.md).
 - Memory-card saves as **save slots** (no VMU or block talk): two slots of eight saves each (six slots optional)
 - A **launcher** with Extras:
   - **Documents**: all 17 notes, journals and Necronomicon pages
-  - **Cutscenes**: the game's 56 Sofdec movies with sound (*partial: the 62 AVI movies don't play yet*)
-  - **Models**: 35 characters and creatures, read straight from the disc's data files (*partial: rest pose only*)
+  - **Cutscenes**: all 56 of the game's movies, with sound
+  - **Rooms**: the pre-rendered backgrounds of 62 areas and menus, one camera at a time
+  - **Models**: 35 characters and creatures with their animations, read straight from the disc's data files
 - **F8 model capture**: saves the 3D models on screen as OBJ + textures
 - An HD font, drawn while the game runs from Courier Prime (no game art is stored), and the start-up legal screen redrawn in high resolution with the port's credit line
 - Optional testing cheats (immortality, unlimited ammo and fuel, Damascene blade)
@@ -38,6 +39,13 @@ New here? [How the release works](HOW-THE-RELEASE-WORKS.md) explains what you do
 3. The first run downloads the build tools into a `.tools` folder (llvm-mingw, CMake, Ninja, an embedded Python and SDL2 — about 400 MB, from their official release pages), reads the program from your disc, translates it to C and compiles it.
 4. When it says **Done**, open the new `pc-build` folder and start **`launcher.bat`**.
 
+## One-click program (Windows)
+
+**`build-oneclick.bat`** makes a small program (`oneclick-build/`) that needs no disc to build and
+holds no game code. It asks for your disc on its first start, then prepares the game from it at
+every start, in a couple of seconds. It is slower than the `build.bat` version, but holds full speed
+on an ordinary PC in the scenes tested so far.
+
 ## Building on Linux
 
 Install `python3`, `cmake`, `ninja` (or `make`), `clang` or `gcc`, and the SDL2 development package, then:
@@ -53,8 +61,8 @@ The game ends up in `pc-build-linux/` (start `launcher.sh`).
 Double-click **`build-android.bat`** instead. It does the same steps, then compiles for 64-bit
 Android phones and packages an app (`android-build/hail-to-the-king.apk`). The first run also
 downloads Java and Google's Android tools (about 3 GB). Install the app on your phone, copy your
-disc image into the app's folder from your PC, and play with a Bluetooth or USB controller (no
-touch controls yet). Step by step: [README-android.txt](games/hail-to-the-king/dist/README-android.txt).
+disc image into the app's folder from your PC, and play with the on-screen touch controls or a
+Bluetooth or USB controller. Step by step: [README-android.txt](games/hail-to-the-king/dist/README-android.txt).
 
 On Linux or macOS, run `./build-android.sh "/path/to/your disc.cue"` instead (needs python3,
 cmake, ninja, curl and unzip; it fetches Java 17 and the Android tools into `.tools` itself, or
@@ -78,8 +86,8 @@ for the details and for undocumented findings about the game (data formats, RAM 
 
 ## Status and known gaps
 
-The game boots, plays, saves and loads. Not done yet: the disc's AVI (TrueMotion) movies, model animations, and touch controls on Android. The full
-list is in [How the release works](HOW-THE-RELEASE-WORKS.md#what-works-in-this-version).
+The game boots, plays, saves and loads. The touch controls (new in 0.18.0) have not been tried
+on a phone yet. The full list is in [How the release works](HOW-THE-RELEASE-WORKS.md#what-works-in-this-version).
 
 ## Legal
 

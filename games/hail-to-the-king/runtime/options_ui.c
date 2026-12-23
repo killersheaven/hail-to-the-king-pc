@@ -29,7 +29,7 @@ static SDL_Texture *ui_load_png(SDL_Renderer *r, const char *path, int *w, int *
 
 /* ---- the options ---- */
 enum { R_DISPLAY, R_MONITOR, R_WINDOW, R_RENDER, R_ASPECT, R_FILTER, R_HD, R_UI, R_PROMPTS,
-       R_KEYS, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, NROWS };
+       R_KEYS, R_TOUCH, R_RESPAWN, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, NROWS };
 static const khl_row rows_display[] = {
     { "Display", "Fullscreen uses your monitor's own resolution.\nWindowed opens a resizable window (F11 switches in game).", KHL_ROW_CHOICE, R_DISPLAY, 0 },
     { "Monitor", "Which monitor to use for fullscreen.", KHL_ROW_CHOICE, R_MONITOR, 0 },
@@ -43,6 +43,10 @@ static const khl_row rows_display[] = {
 static const khl_row rows_controls[] = {
     { "Keyboard controls", "Choose which keys act as the Dreamcast pad's buttons.\nPress Enter to change them.", KHL_ROW_BINDS, R_KEYS, 0 },
     { "Button prompts", "Which controller's buttons the menus show. Buttons are\nmatched by position: the bottom button is the 'A' button.", KHL_ROW_CHOICE, R_PROMPTS, 0 },
+    { "Touch controls", "An on-screen pad for touch screens. Auto shows it when you\ntouch the screen and hides it when you use a controller.", KHL_ROW_CHOICE, R_TOUCH, 0 },
+};
+static const khl_row rows_game[] = {
+    { "Enemy respawns", "Original: on the forest paths enemies keep coming for as\nlong as you stay. Limited: they stop after a few.", KHL_ROW_CHOICE, R_RESPAWN, 0 },
 };
 static const khl_row rows_cheats[] = {
     { "Immortality", "Testing aid: Ash's health stays full.", KHL_ROW_CHOICE, R_IMMORTAL, 0 },
@@ -50,10 +54,11 @@ static const khl_row rows_cheats[] = {
     { "Unlimited fuel", "Testing aid: the chainsaw never runs out of fuel.", KHL_ROW_CHOICE, R_FUEL, 0 },
     { "Damascene blade", "Testing aid: the chainsaw has the Damascene Steel blade\nfrom the start.", KHL_ROW_CHOICE, R_BLADE, 0 },
 };
-enum { PAGE_DISPLAY, PAGE_CONTROLS, PAGE_CHEATS };
+enum { PAGE_DISPLAY, PAGE_CONTROLS, PAGE_GAME, PAGE_CHEATS };
 static const khl_page pages[] = {
     { "Display", (int)(sizeof rows_display / sizeof *rows_display), rows_display },
     { "Controls", (int)(sizeof rows_controls / sizeof *rows_controls), rows_controls },
+    { "Game", (int)(sizeof rows_game / sizeof *rows_game), rows_game },
     { "Cheats", (int)(sizeof rows_cheats / sizeof *rows_cheats), rows_cheats },
 };
 
@@ -64,6 +69,8 @@ static void row_status(int r, int *lvl, const char **text) {
     if (r == R_DISPLAY || r == R_MONITOR || r == R_WINDOW) { *lvl = KHL_PC_ONLY; *text = "PC only: on Android the game always fills the screen."; return; }
     if (r == R_ASPECT) { *text = "Works: 4:3 puts black bars at the sides of a wide phone screen."; return; }
 #endif
+    if (r == R_TOUCH) { *text = "Works: a Dreamcast pad: analog stick, d-pad, A B X Y, L and R triggers, Start."; return; }
+    if (r == R_RESPAWN) { *text = "Works: checked against the game's own scripts. Boss fights and item drops don't change."; return; }
     if (r == R_HD) *text = "Works: HD font and legal screen. The title screen keeps its original art.";
     else if (r >= R_IMMORTAL) *text = "Works (testing aid).";
 }
@@ -72,6 +79,8 @@ static const char *aspect_names[2] = { "4:3 (original)", "Stretch to fill" };
 static const char *filter_names[2] = { "Smooth (original)", "Sharp pixels" };
 static const char *onoff_names[2] = { "On", "Off" };
 static const char *ui_names[3] = { "Off", "Text only", "All menu art" };
+static const char *touch_names[3] = { "Off", "On", "Auto" };
+static const char *respawn_names[2] = { "Original", "Limited" };
 static const char *prompt_label[4] = { "Dreamcast", "Xbox", "PlayStation", "Nintendo Switch" };
 static const int win_sizes[][2] = { {960, 720}, {1280, 960}, {1440, 1080}, {1600, 1200}, {1920, 1440}, {2560, 1920}, {2880, 2160} };
 enum { NWIN = sizeof win_sizes / sizeof *win_sizes };
@@ -93,6 +102,8 @@ static void row_value(int r, char *out, size_t n) {
     case R_HD: snprintf(out, n, "%s", onoff_names[!cfg.hd]); break;
     case R_UI: snprintf(out, n, "%s", ui_names[cfg.ui_mode]); break;
     case R_PROMPTS: snprintf(out, n, "%s", prompt_label[cfg.prompts & 3]); break;
+    case R_TOUCH: snprintf(out, n, "%s", touch_names[cfg.touch % 3]); break;
+    case R_RESPAWN: snprintf(out, n, "%s", respawn_names[cfg.respawn & 1]); break;
     case R_KEYS: out[0] = 0; break;                    /* the launcher shows "Enter to change" */
     default: snprintf(out, n, "%s", cfg.cheats >> (r - R_IMMORTAL) & 1 ? "On" : "Off"); break;
     }
@@ -117,6 +128,8 @@ static void row_change(int r, int d) {
     case R_HD: cfg.hd = !cfg.hd; break;
     case R_UI: cfg.ui_mode = (cfg.ui_mode + d + 3) % 3; break;
     case R_PROMPTS: cfg.prompts = (cfg.prompts + d + 4) & 3; break;
+    case R_TOUCH: cfg.touch = (cfg.touch + d + 3) % 3; break;
+    case R_RESPAWN: cfg.respawn = !cfg.respawn; break;
     case R_KEYS: break;
     default: cfg.cheats ^= 1 << (r - R_IMMORTAL); break;
     }
@@ -211,6 +224,8 @@ static void load_docs(void) {
 #include "models.h"
 static model_ent ments[96]; static int nments;
 static model_t *mcur; static int mcur_i = -1; static SDL_Texture *mtex;
+static int m_clip = -1; static Uint32 m_clip_t0;       /* the animation playing (-1: rest pose) */
+static float m_foot[3];                                /* how far the pose has walked from the middle */
 static float m_yaw = 0.6f, m_pitch = 0.12f, m_zoom = 1; static int m_props = 1;
 /* descriptions by appearance (the disc doesn't name them) */
 static const struct { const char *key, *name; } mnames[] = {
@@ -243,7 +258,7 @@ static int mtri_cmp(const void *a, const void *b) { float d = ((const mtri *)a)-
 static void model_select(int i) {
     if (i == mcur_i) return;
     model_free(mcur); mcur = NULL; if (mtex) { SDL_DestroyTexture(mtex); mtex = NULL; }
-    mcur_i = i; m_zoom = 1;
+    mcur_i = i; m_zoom = 1; m_clip = -1; memset(m_foot, 0, sizeof m_foot);
     mcur = model_load(&ments[i]);
     m_props = 0;      /* alternate parts (Ash has 13 hands, one per weapon grip) are hidden until Enter */
     if (mcur && mcur->tex) {
@@ -270,7 +285,7 @@ static void model_draw(float bx, float by, float bw, float bh) {
             float zs = 0;
             for (int c = 0; c < 3; c++) {
                 model_vert *v = &p->v[p->idx[i * 3 + c]];
-                float x = v->p[0] - m->center[0], y = v->p[1] - m->center[1], z = v->p[2] - m->center[2];
+                float x = v->p[0] - m->center[0] - m_foot[0], y = v->p[1] - m->center[1] - m_foot[1], z = v->p[2] - m->center[2] - m_foot[2];
                 float xr = x * cy - z * sy, zr = x * sy + z * cy;              /* turn */
                 float yr = y * cp - zr * sp; zr = y * sp + zr * cp;            /* tilt */
                 float nx = v->n[0] * cy - v->n[2] * sy, nz0 = v->n[0] * sy + v->n[2] * cy;
@@ -300,6 +315,33 @@ static void model_draw(float bx, float by, float bw, float bh) {
     if (SDL_RenderGeometry(khl_renderer(), mtex, sorted, (int)k, NULL, 0) < 0) { static int w; if (!w++) fprintf(stderr, "[models] draw failed: %s\n", SDL_GetError()); }
     { static int once; if (!once++ && getenv("DC_MODELS_DEBUG")) fprintf(stderr, "[models] %zu verts, first at %.1f,%.1f tex %p\n", k, k ? sorted[0].position.x : 0.f, k ? sorted[0].position.y : 0.f, (void *)mtex); }
     SDL_RenderSetClipRect(khl_renderer(), NULL);
+}
+/* keeps a moving pose in the box: follows it across the floor, and up or down only at the
+ * start of an animation (all = 1) or when it goes far, so steps and jumps still show */
+static void model_follow(int all) {
+    float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f }; const model_part *b = &mcur->parts[mcur->body];
+    for (int i = 0; i < b->nv; i++) for (int r = 0; r < 3; r++) { float q = b->v[i].p[r]; if (q < lo[r]) lo[r] = q; if (q > hi[r]) hi[r] = q; }
+    float mid[3]; for (int r = 0; r < 3; r++) mid[r] = (lo[r] + hi[r]) / 2 - mcur->center[r];
+    m_foot[0] = mid[0]; m_foot[2] = mid[2];
+    float room = all ? 0 : mcur->radius * 0.6f, d = mid[1] - m_foot[1];
+    if (d > room) m_foot[1] = mid[1] - room; else if (d < -room) m_foot[1] = mid[1] + room;
+}
+/* picks an animation; the pictures come from the clock at the game's 30 a second */
+static void model_clip_set(int c) {
+    if (!mcur) return;
+    m_clip = c < -1 ? mcur->nclips - 1 : c >= mcur->nclips ? -1 : c;
+    m_clip_t0 = SDL_GetTicks(); memset(m_foot, 0, sizeof m_foot);
+    model_pose(mcur, m_clip, 0);
+    if (m_clip >= 0) model_follow(1);
+}
+static void model_animate(void) {
+    if (!mcur || m_clip < 0) return;
+    const model_clip *k = &mcur->clips[m_clip];
+    const char *hold = getenv("DC_MODEL_FRAME");               /* test hook: hold one frame */
+    float t = hold ? (float)atof(hold) : fmodf((float)(SDL_GetTicks() - m_clip_t0) * 0.030f, (float)k->frames);
+    if (t > (float)(k->frames - 1)) t = (float)(k->frames - 1);
+    model_pose(mcur, m_clip, t);
+    model_follow(0);
 }
 /* ---- cutscenes: the disc's Sofdec movies (sfd.c) ---- */
 #include "third_party/pl_mpeg.h"
@@ -375,6 +417,98 @@ static void play_movie(const char *name) {
     if (tex) SDL_DestroyTexture(tex);
     sfd_close(m);
 }
+/* ---- rooms: the pre-rendered backgrounds, one .AVI bank per area (tm2x.c) ----
+ * Each bank holds one short loop per camera, end to end. They are shown one camera at a
+ * time: played straight through, a bank would only flash past. Nothing in the file marks where
+ * a camera starts, but it shows: across the disc a loop (fog, torches) never changes more than
+ * 12% of the pixels from one picture to the next, and a new camera never less than 14%. */
+#include "tm2x.h"
+static ui_movie rooms[80]; static int nrooms;
+static void room_cb(const char *name, uint32_t size, void *ud) {
+    (void)ud; size_t l = strlen(name);
+    if (l > 4 && l < sizeof rooms[0].name && !strcasecmp(name + l - 4, ".AVI") && nrooms < 80) { strcpy(rooms[nrooms].name, name); rooms[nrooms++].size = size; }
+}
+static int room_cmp(const void *a, const void *b) { return strcmp(((const ui_movie *)a)->name, ((const ui_movie *)b)->name); }
+/* a bank, decoded: unchanged pictures share one copy, as most cameras don't move at all */
+typedef struct { uint8_t **pic; int *first; int npic, nview, w, h; double fps; } room_t;
+static void room_free(room_t *r) {
+    for (int i = 0; i < r->npic; i++) if (!i || r->pic[i] != r->pic[i - 1]) free(r->pic[i]);
+    free(r->pic); free(r->first); memset(r, 0, sizeof *r);
+}
+static int room_cut(const uint8_t *a, const uint8_t *b, size_t px) {
+    size_t n = 0; for (size_t i = 0; i < px; i++) n += abs(a[i * 4 + 1] - b[i * 4 + 1]) > 8;
+    return n * 100 > px * 13;
+}
+static int room_load(room_t *r, const char *name) {
+    memset(r, 0, sizeof *r);
+    uint32_t n = 0; uint8_t *d = iso_load(name, &n); if (!d) return 0;
+    tm2x_t *t = tm2x_open(d, n); if (!t) { free(d); return 0; }
+    r->w = tm2x_width(t); r->h = tm2x_height(t); r->fps = tm2x_fps(t);
+    size_t sz = (size_t)r->w * r->h * 4; int cap = 0, st, bad = 0;
+    while ((st = tm2x_next(t))) {
+        if (st < 0) { bad++; continue; }
+        if (r->npic == cap) {
+            cap = cap ? cap * 2 : 64;
+            uint8_t **p = realloc(r->pic, (size_t)cap * sizeof *p); if (p) r->pic = p;
+            int *f = realloc(r->first, (size_t)cap * sizeof *f); if (f) r->first = f;
+            if (!p || !f) break;
+        }
+        uint8_t *px = malloc(sz); if (!px) break;
+        tm2x_rgba(t, px);
+        if (r->npic && !memcmp(px, r->pic[r->npic - 1], sz)) { free(px); px = r->pic[r->npic - 1]; }
+        if (!r->npic || (px != r->pic[r->npic - 1] && room_cut(px, r->pic[r->npic - 1], sz / 4))) r->first[r->nview++] = r->npic;
+        r->pic[r->npic++] = px;
+    }
+    tm2x_close(t);
+    if (bad) fprintf(stderr, "[rooms] %s: %d damaged pictures skipped\n", name, bad);
+    return r->npic > 0;
+}
+static void rooms_run(int i) {
+    SDL_Renderer *rn = khl_renderer(); room_t r; const char *shot = getenv("DC_ROOM_SHOT");   /* test hook: save the first view and return */
+    int view = getenv("DC_ROOM_VIEW") ? atoi(getenv("DC_ROOM_VIEW")) : 0, stop = 0;
+    if (!room_load(&r, rooms[i].name)) { fprintf(stderr, "[rooms] cannot read %s\n", rooms[i].name); room_free(&r); return; }
+    if (view < 0 || view >= r.nview) view = 0;
+    SDL_Texture *tex = SDL_CreateTexture(rn, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, r.w, r.h);
+    if (!tex) { room_free(&r); return; }
+    SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+    Uint32 t0 = SDL_GetTicks(); const uint8_t *on = NULL;
+    while (!stop) {
+        SDL_Event e; int step = 0;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) { SDL_PushEvent(&e); stop = 1; break; }              /* let the launcher close too */
+            if (e.type == SDL_KEYDOWN) switch (e.key.keysym.sym) {
+                case SDLK_ESCAPE: case SDLK_AC_BACK: case SDLK_BACKSPACE: stop = 1; break;
+                case SDLK_RIGHT: case SDLK_DOWN: case SDLK_RETURN: case SDLK_SPACE: step = 1; break;
+                case SDLK_LEFT: case SDLK_UP: step = -1; break;
+            } else if (e.type == SDL_CONTROLLERBUTTONDOWN) switch (e.cbutton.button) {
+                case SDL_CONTROLLER_BUTTON_B: stop = 1; break;
+                case SDL_CONTROLLER_BUTTON_A: case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: case SDL_CONTROLLER_BUTTON_DPAD_DOWN: step = 1; break;
+                case SDL_CONTROLLER_BUTTON_DPAD_LEFT: case SDL_CONTROLLER_BUTTON_DPAD_UP: step = -1; break;
+            } else if (e.type == SDL_MOUSEBUTTONDOWN) { if (e.button.button == SDL_BUTTON_RIGHT) stop = 1; else step = 1; }
+        }
+        if (stop) break;
+        if (step) { view = (view + step + r.nview) % r.nview; t0 = SDL_GetTicks(); }
+        int a = r.first[view], len = (view + 1 < r.nview ? r.first[view + 1] : r.npic) - a;
+        const uint8_t *px = r.pic[a + (int)((SDL_GetTicks() - t0) / 1000.0 * r.fps) % len];
+        if (px != on) { SDL_UpdateTexture(tex, NULL, px, r.w * 4); on = px; }
+        SDL_SetRenderDrawColor(rn, 0, 0, 0, 255); SDL_RenderClear(rn);
+        SDL_Rect dst = { 40, 0, 880, 660 }; SDL_RenderCopy(rn, tex, NULL, &dst);
+        char cap[96]; snprintf(cap, sizeof cap, "%.*s  -  view %d of %d", (int)strcspn(rooms[i].name, "."), rooms[i].name, view + 1, r.nview);
+        khl_text(KHL_SMALL, 40, 690, KHL_LEFT, 0xD8D2C8, cap);
+        khl_text(KHL_SMALL, 920, 690, KHL_RIGHT, 0x8A847C, "Left / Right: other views     Esc / B: back");
+        if (shot) {
+            int ow, oh; SDL_GetRendererOutputSize(rn, &ow, &oh);
+            uint8_t *px2 = malloc((size_t)ow * oh * 4);
+            if (px2) { SDL_RenderReadPixels(rn, NULL, SDL_PIXELFORMAT_ABGR8888, px2, ow * 4); png_write(shot, px2, ow, oh, 0); free(px2); }
+            fprintf(stderr, "[rooms] %s: %d views, %d pictures\n", rooms[i].name, r.nview, r.npic); stop = 1;
+        }
+        SDL_RenderPresent(rn); SDL_Delay(2);
+    }
+    SDL_DestroyTexture(tex); room_free(&r);
+}
+static int rooms_count(void) { return nrooms; }
+static void rooms_item(int i, char *out, size_t n) { snprintf(out, n, "%.*s  %.1f MB", (int)strcspn(rooms[i].name, "."), rooms[i].name, rooms[i].size / 1048576.0); }
+
 static int docs_count(void) { return ndocs; }
 static void docs_item(int i, char *out, size_t n) { snprintf(out, n, "%s", docs[i].title); }
 static const char *docs_text(int i) { return docs[i].body; }
@@ -430,6 +564,8 @@ static int models_frame(const khl_input *in) {
         if (now - idle_since > 2500) m_yaw += 0.006f;                 /* turn slowly when left alone */
     }
     if (in->act) m_props = !m_props;
+    if (in->tab) model_clip_set(m_clip + in->tab);
+    model_animate();
     khl_header("Models", "Read from your disc");
     for (i = 0; i < VIS && models_top + i < nments; i++) {
         float y = 150 + i * 34; int on = models_sel == models_top + i;
@@ -444,22 +580,29 @@ static int models_frame(const khl_input *in) {
         for (i = 0; i < mcur->nparts; i++) if (i == mcur->body || m_props || mcur->parts[i].primary) tris += mcur->parts[i].nt;
         snprintf(info, sizeof info, "%s  -  %d triangles%s", ments[models_sel].file, tris, mcur->nparts > 1 ? (m_props ? "  -  all parts" : "") : "");
         khl_text(KHL_SMALL, 920, 650, KHL_RIGHT, 0x8A847C, info);
+        if (mcur->nclips) {
+            if (m_clip < 0) snprintf(info, sizeof info, "Rest pose  -  %d animations", mcur->nclips);
+            else snprintf(info, sizeof info, "Animation %d of %d", m_clip + 1, mcur->nclips);
+            khl_text(KHL_SMALL, 400, 145, KHL_LEFT, 0xD8D2C8, info);
+        }
     } else khl_text(KHL_NORMAL, 660, 400, KHL_CENTRE, 0x8A847C, "Couldn't read this one");
-    khl_keys_line("Left/Right, drag: turn   +/-, wheel: zoom   Enter: all parts   Esc: back");
+    khl_keys_line("Tab, LB / RB: animation   Left/Right, drag: turn   +/-, wheel: zoom   Enter: all parts   Esc: back");
     return 0;
 }
 
 static const khl_extra extras[] = {
     { "Documents", "Every note, journal and page Ash can find, read from your disc.", KHL_WORKS, NULL, NULL,
       docs_count, docs_item, docs_text, NULL, 1, "Found on your disc", "Enter / A: read     Esc / B: back", NULL, NULL },
-    { "Cutscenes", "Watch the game's movies, played from your disc.", KHL_PARTIAL, "Partly: the 56 Sofdec movies play; the 62 AVI movies not yet.", NULL,
+    { "Cutscenes", "Watch the game's movies, played from your disc.", KHL_WORKS, NULL, NULL,
       movies_count, movies_item, NULL, movies_run, 3, "Played from your disc", "Enter / A: play     Esc / B: back (also stops a movie)", NULL, NULL },
-    { "Models", "Turn and inspect the game's characters, read from your disc.", KHL_PARTIAL, "Partly: 35 characters, rest pose only (no animations yet).", NULL,
+    { "Rooms", "Look around the pre-rendered rooms and menu screens, one camera at a time.", KHL_WORKS, NULL, NULL,
+      rooms_count, rooms_item, NULL, rooms_run, 3, "Backgrounds from your disc, by area", "Enter / A: open     Esc / B: back", NULL, NULL },
+    { "Models", "Turn and inspect the game's characters, and their animations, read from your disc.", KHL_WORKS, NULL, NULL,
       models_count, NULL, NULL, NULL, 0, NULL, NULL, models_enter, models_frame },
 };
 
 #ifndef HTTK_VERSION
-#define HTTK_VERSION "0.17.0"
+#define HTTK_VERSION "0.18.0"
 #endif
 static const char *about_text =
     "Evil Dead: Hail to the King (Dreamcast, 2000) by Heavy Iron Studios and THQ, "
@@ -535,6 +678,7 @@ static int options_window_ex(int launcher) {
         scanned = 1;
         load_docs();
         nmovies = 0; iso_list_cb(movie_cb, NULL);
+        nrooms = 0; iso_list_cb(room_cb, NULL); qsort(rooms, (size_t)nrooms, sizeof *rooms, room_cmp);
         if (getenv("DC_MOVIE_DIR")) { movie_cb("AX00.SFD", 4u << 20, NULL); movie_cb("AX01A.SFD", 40u << 20, NULL); }
         nments = models_scan(ments, 96); qsort(ments, (size_t)nments, sizeof *ments, ment_cmp);
     }
