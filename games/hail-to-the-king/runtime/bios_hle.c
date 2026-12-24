@@ -53,15 +53,12 @@ static int32_t gd_exec(uint32_t cmd, uint32_t params, uint32_t *bytes) {
             copy_out(p2 + k * 2048, buf, 2048);
         }
         *bytes = p1 * 2048;
-        if (save_anywhere != SAVE_AT_CHESTS && p1) {
-            /* The scripts come in a sector at a time through one small buffer, so a method that is split
-             * across two sectors is never whole in RAM. Look at the sectors on either side too (saveany.c). */
-            uint8_t *b = calloc(p1 + 2, 2048);
+        if (save_anywhere != SAVE_AT_CHESTS && p1 && (size_t)p1 <= SIZE_MAX / 2048 - 2 && p0 <= UINT32_MAX - p1) {
+            /* Optional patch only: never replace successfully read game RAM with an incomplete re-read. */
+            uint8_t *b = calloc((size_t)p1 + 2, 2048);
             if (b) {
-                if (p0) disc_read_sector(p0 - 1, b);
-                disc_read_sector(p0 + p1, b + (p1 + 1) * 2048);
-                for (uint32_t k = 0; k < p1; k++) disc_read_sector(p0 + k, b + (k + 1) * 2048);
-                if (saveany_patch(b, (p1 + 2) * 2048)) {
+                if (saveany_read_context(b, p0, p1, disc_read_sector) &&
+                    saveany_patch(b, ((size_t)p1 + 2) * 2048)) {
                     copy_out(p2, b + 2048, p1 * 2048);
                     fprintf(stderr, "[save] save anywhere, %s (sector %u)\n", save_anywhere == SAVE_ANYWHERE_FREE ? "free" : "with a tape", p0);
                 }

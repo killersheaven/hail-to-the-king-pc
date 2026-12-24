@@ -23,6 +23,16 @@
 
 int save_anywhere;
 
+int saveany_read_context(uint8_t *b, uint32_t first, uint32_t count, int (*read_sector)(uint32_t, uint8_t *)) {
+    if (!b || !read_sector || !count || (size_t)count > SIZE_MAX / 2048 - 2 || first > UINT32_MAX - count) return 0;
+    if (first) {
+        if (!read_sector(first - 1, b)) return 0;
+    } else memset(b, 0, 2048);
+    for (uint32_t k = 0; k < count; k++)
+        if (!read_sector(first + k, b + ((size_t)k + 1) * 2048)) return 0;
+    return read_sector(first + count, b + ((size_t)count + 1) * 2048) != 0;
+}
+
 #define MAXEDIT 5
 
 typedef struct { uint16_t at; uint8_t n, free_only, b[20]; } edit;
