@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 - 0.18 release checks
+- Android touch/button controls and Slot 3 save/load reported working by the project owner; exact tested APK revision not recorded.
+- Optional save-anywhere patch now skips on a failed context sector re-read instead of overwriting valid RAM. Synthetic read-failure test, source syntax check and offline touch unit regression passed.
+- Forest Stay Dead and wider device testing remain open. A new in-game options overlay shortcut is not included in this source revision.
+
+
 Version numbers: `0.<build>.<fix>` until the game runs stably on Windows, Linux and Android
 and is fully polished, which will be 1.0.0. The test builds before the first public release
 were numbered 1–14, so the first release is 0.14.0.
