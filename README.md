@@ -1,6 +1,6 @@
 # Evil Dead: Hail to the King — unofficial recompilation
 
-An unofficial native PC version of **Evil Dead: Hail to the King** (Dreamcast, 2000), made by
+An unofficial native Windows, Linux and Android version of **Evil Dead: Hail to the King** (Dreamcast, 2000), made by
 *static recompilation*: the game's own SH-4 program is translated to C ahead of time and runs on
 a reimplementation of the Dreamcast's graphics, sound and controller hardware.
 
@@ -8,6 +8,18 @@ a reimplementation of the Dreamcast's graphics, sound and controller hardware.
 and it reads everything (models, sound, movies) from that disc while it runs.
 
 Current version: **v0.18.0** — see [CHANGELOG.md](CHANGELOG.md).
+
+## Quick start
+
+Use your own USA Dreamcast disc in Redump-style CUE/BIN format. Keep the track files alongside the CUE. Back up existing saves before updating.
+
+| Platform | Build | Start |
+|---|---|---|
+| Windows | Run `build.bat` and select the CUE | Open `pc-build/launcher.bat` |
+| Linux | Run `./build.sh "/path/to/game.cue"` | Open `pc-build-linux/launcher.sh` |
+| Android ARM64 | Run `build-android.bat` on Windows | Install `android-build/hail-to-the-king.apk` and follow the [disc setup guide](games/hail-to-the-king/dist/README-android.txt) |
+
+Version 0.18 adds Android touch controls and a layout editor. The optional save-anywhere feature skips its patch if a required read fails. Testing continues on saved touch layouts and the forest Stay Dead setting. Keep your disc image and locally generated game builds private.
 
 ## What you get
 
@@ -28,7 +40,7 @@ Current version: **v0.18.0** — see [CHANGELOG.md](CHANGELOG.md).
 ## What you need
 
 - Your own copy of the game as a **Redump-style `.cue` + `.bin` set** (USA release)
-- Windows 10 or 11 (64-bit), Linux, or a 64-bit Android device with a controller
+- Windows 10 or 11 (64-bit), Linux, or a 64-bit Android device with touch controls or a controller
 - About 1.5 GB of free space for the build tools and the build, and 15–30 minutes the first time
 
 New here? [How the release works](HOW-THE-RELEASE-WORKS.md) explains what you download, what the build does and what works so far.
