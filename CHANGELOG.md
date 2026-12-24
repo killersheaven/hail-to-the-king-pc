@@ -1,11 +1,19 @@
 # Changelog
 
+## 2026-12-24 - 0.18 release checks
+- Android touch/button controls and Slot 3 save/load reported working by the project owner; exact tested APK revision not recorded.
+- Optional save-anywhere patch now skips on a failed context sector re-read instead of overwriting valid RAM. Synthetic read-failure test, source syntax check and offline touch unit regression passed.
+- Forest Stay Dead and wider device testing remain open. A new in-game options overlay shortcut is not included in this source revision.
+
+
 Version numbers: `0.<build>.<fix>` until the game runs stably on Windows, Linux and Android
 and is fully polished, which will be 1.0.0. The test builds before the first public release
 were numbered 1–14, so the first release is 0.14.0.
 
 ## v0.18.0 — (unreleased)
 
+- **Six save slots, now in the launcher**: Options > Game > Save slots switches between 2 (default) and 6.
+  Each holds eight saves, so up to 48. It used to need a line in `settings.ini`.
 - New in Extras: **Rooms**, the game's pre-rendered backgrounds, one camera at a time. They come
   from the disc's 62 `.AVI` files (Duck TrueMotion 2X), which earlier notes listed as movies that
   didn't play. They aren't movies, so Cutscenes was already complete with its 56.
@@ -25,21 +33,34 @@ were numbered 1–14, so the first release is 0.14.0.
   when you touch the screen, hidden when you use a controller or the keyboard; on Android it
   starts shown if no controller is connected), on or off. Tested on PC with simulated touches
   and a self-test (`tests/touch_test.c`); not yet tried on a phone.
-- New option **Enemy respawns** (Options > Game, or `respawn` in `settings.ini`), off by default. On the
-  forest paths the original game sends enemies for as long as you stay, on some paths every 5 seconds.
-  `limited` stops those endless waves after a few enemies (4 on most paths), and they stay gone when
-  you come back. The same goes for the cabin yard, a cellar and the castle courtyard, the only other
-  rooms with endless waves. Boss fights, item drops and all other enemies don't change
+- **Touch layout editor**: Options > Controls > Touch layout. Drag a control to move it, tap it to make it
+  smaller or bigger, and set how clear they all are; Reset brings the standard layout back. It works with a
+  mouse too. Only what you changed is written to `settings.ini` (`touch_a = right 0.2250 bottom 0.2950 1.2`,
+  `touch_opacity = 0.7`). The standard buttons are also about a third bigger and further apart, and a finger
+  between two buttons presses only the nearer one.
+- Android: the launcher and the game stay sideways when the phone is held upright, and the launcher
+  fills the screen.
+- **Stay Dead** (Options > Game, or `stay_dead = on` in `settings.ini`), off by default. On the forest
+  paths the original game sends enemies for as long as you stay, on some paths every 5 seconds. With Stay
+  Dead on, those endless waves stop after a few enemies (4 on most paths), and they stay gone when you come
+  back. The same goes for the cabin yard, a cellar and the castle courtyard, the only other rooms with
+  endless waves. Boss fights, item drops and all other enemies don't change
   ([issue 8](https://github.com/killersheaven/hail-to-the-king-pc/issues/8)). Checked against the
   game's own scripts; not yet played through.
+- **Save anywhere**, two new cheats (Options > Cheats), both off by default. The inventory's SAVE button works
+  wherever you are, not only at a chest. *Tape* (`cheat_save_anywhere_tape`) needs a Save Tape on you and uses
+  it up, as a normal save does; *free* (`cheat_save_anywhere_free`) needs no tape and takes none. **Use at your
+  own risk:** the game was never made to be saved mid-fight or mid-scene, so keep a normal save too. A save
+  keeps the room and the way you came in, so loading puts you at that entrance. In a room the game has no
+  save name for, the save is listed as "Saved anywhere". With both off, saving is exactly as it was.
 - Our credit line now reads "RECOMPILED BY KILLERS' HEAVEN, 2026" on the start-up splash and at the
   bottom of the legal screen, the standard line for Killers' Heaven releases. The original notices on the
   legal screen are unchanged.
 - Technical notes: the format of the game's room scripts (`.JDC`) and how its enemy waves work.
-- Test switches: `DC_RESPAWN=limited|original` overrides that option, `DC_HIDDEN=1` runs with no
+- Test switches: `DC_RESPAWN=limited|original` overrides Stay Dead, `DC_SAVE_ANYWHERE=0|1|2` (off, tape, free), `DC_HIDDEN=1` runs with no
   window on screen, `DC_WINSHOT=N` saves the picture every Nth frame (`winshot_<field>.png`),
   `DC_TOUCH=on|off|auto` and `DC_TOUCH_SIM=x,y` (one finger held at that spot) for the touch
-  controls.
+  controls, `DC_LAYOUT_SHOT=<png>` saves the layout editor's picture and leaves it.
 
 ## v0.17.0 — pre-release (2026-12-06)
 

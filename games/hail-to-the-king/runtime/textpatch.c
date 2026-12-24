@@ -37,6 +37,7 @@ static const char *const tp[][2] = {
     { "Controller A, Slot 1", "Save Slot 1" }, { "Controller A, Slot 2", "Save Slot 2" },
     { "Controller B, Slot 1", "Save Slot 3" }, { "Controller B, Slot 2", "Save Slot 4" },
     { "Controller C, Slot 1", "Save Slot 5" }, { "Controller C, Slot 2", "Save Slot 6" },
+    { "unknown save point", "Saved anywhere" },     /* a save made away from the chests (saveany.c) */
     { "Controller D, Slot 1", "Save Slot 7" }, { "Controller D, Slot 2", "Save Slot 8" },
 };
 enum { NTP = sizeof tp / sizeof *tp };

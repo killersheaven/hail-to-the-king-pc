@@ -14,6 +14,7 @@
  */
 #include "sh4ctx.h"
 #include "respawn.h"
+#include "saveany.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -52,6 +53,18 @@ static int32_t gd_exec(uint32_t cmd, uint32_t params, uint32_t *bytes) {
             copy_out(p2 + k * 2048, buf, 2048);
         }
         *bytes = p1 * 2048;
+        if (save_anywhere != SAVE_AT_CHESTS && p1 && (size_t)p1 <= SIZE_MAX / 2048 - 2 && p0 <= UINT32_MAX - p1) {
+            /* Optional patch only: never replace successfully read game RAM with an incomplete re-read. */
+            uint8_t *b = calloc((size_t)p1 + 2, 2048);
+            if (b) {
+                if (saveany_read_context(b, p0, p1, disc_read_sector) &&
+                    saveany_patch(b, ((size_t)p1 + 2) * 2048)) {
+                    copy_out(p2, b + 2048, p1 * 2048);
+                    fprintf(stderr, "[save] save anywhere, %s (sector %u)\n", save_anywhere == SAVE_ANYWHERE_FREE ? "free" : "with a tape", p0);
+                }
+                free(b);
+            }
+        }
         { void text_patch(uint32_t a, uint32_t len); text_patch(p2, p1 * 2048); }
         {   /* respawn = limited: the room scripts, as they land in RAM (respawn.c) */
             uint32_t at = p2 & 0x00FFFFFFu, n = p1 * 2048;

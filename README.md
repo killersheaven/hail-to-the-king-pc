@@ -14,7 +14,7 @@ Current version: **v0.18.0** — see [CHANGELOG.md](CHANGELOG.md).
 - The full game running natively, at your monitor's resolution, in a window or fullscreen
 - Keyboard (every key can be rebound) and modern controllers
 - Button prompts for Dreamcast, Xbox, PlayStation or Switch controllers
-- Memory-card saves as **save slots** (no VMU or block talk): two slots of eight saves each (six slots optional)
+- Memory-card saves as **save slots** (no VMU or block talk): up to **six slots of eight saves each** (two to start with; Options > Game > Save slots)
 - A **launcher** with Extras:
   - **Documents**: all 17 notes, journals and Necronomicon pages
   - **Cutscenes**: all 56 of the game's movies, with sound
@@ -22,7 +22,8 @@ Current version: **v0.18.0** — see [CHANGELOG.md](CHANGELOG.md).
   - **Models**: 35 characters and creatures with their animations, read straight from the disc's data files
 - **F8 model capture**: saves the 3D models on screen as OBJ + textures
 - An HD font, drawn while the game runs from Courier Prime (no game art is stored), and the start-up legal screen redrawn in high resolution with the port's credit line
-- Optional testing cheats (immortality, unlimited ammo and fuel, Damascene blade)
+- Optional testing cheats (immortality, unlimited ammo and fuel, Damascene blade), and two **save anywhere** cheats, with a Save Tape or free (use at your own risk)
+- Optional **Stay Dead**: the endless enemy waves in the woods stop after a few enemies
 
 ## What you need
 

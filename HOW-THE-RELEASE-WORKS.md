@@ -110,7 +110,8 @@ used a new folder.
 | Keyboard controls (rebind in Options) and game controllers | Works |
 | Button prompts for Dreamcast / Xbox / PlayStation / Switch | Works |
 | Testing cheats | Works |
-| Enemy respawns: original (default) or limited (`respawn` in `settings.ini`) | Works; new in 0.18.0, checked against the game's scripts, not yet played through |
+| Save anywhere cheats, with a Save Tape or free (off by default, at your own risk) | Works; new in 0.18.0, saved and loaded back on PC |
+| Stay Dead: no endless enemy waves (off by default, `stay_dead` in `settings.ini`) | Works; new in 0.18.0, checked against the game's scripts, not yet played through |
 | Documents viewer | Works |
 | F8 model capture, F12 screenshots | Works |
 | HD art: HD font and legal screen | Works (the title screen keeps its original art) |
@@ -123,7 +124,7 @@ used a new folder.
 | Save slots 7–8 | Won't work: the game never checks the fourth controller port |
 | Sound chip on its own CPU core (`sound_thread` in `settings.ini`) | Works, on by default |
 | Sound reverb (the chip's effect processor) | Emulated; the game hasn't used it in the areas tested so far |
-| Touch controls (Android, PC touch screens): d-pad, A B X Y, L / R, Start | Works; new in 0.18.0, tested on PC with simulated touches, not yet on a phone |
+| Touch controls (Android, PC touch screens): d-pad, A B X Y, L / R, Start, and a layout editor | New in 0.18.0; PC touch regression passed, and the project owner reported positive Android touch/button testing. Device layout persistence and broader coverage remain to be verified. |
 
 The options window shows the same thing: hover over an option or an Extras item and its status
 appears under the description, and unfinished ones carry a **PARTIAL** or **NOT YET** tag.

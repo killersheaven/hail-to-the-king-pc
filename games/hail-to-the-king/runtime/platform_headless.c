@@ -5,6 +5,7 @@
 #include "platform.h"
 #include "render_gl.h"
 #include "respawn.h"
+#include "saveany.h"
 #ifndef DC_NO_EGL
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -54,6 +55,7 @@ void platform_prepare(int *argc, char ***argv) { (void)argc; (void)argv; }
 int platform_init(int argc, char **argv) {
     (void)argc; (void)argv;
     { const char *r = getenv("DC_RESPAWN"); respawn_limit = r && !strcmp(r, "limited"); }
+    if (getenv("DC_SAVE_ANYWHERE")) save_anywhere = atoi(getenv("DC_SAVE_ANYWHERE"));
     if (getenv("DC_NOGL")) return 1;
 #ifdef DC_NO_EGL
     return 1;                                  /* built without EGL (e.g. ARM64 tests under an emulator) */

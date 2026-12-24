@@ -60,6 +60,19 @@ Debug aids: `DC_TRAP_ROM=1` (SIGTRAP on BIOS-ROM reads, run under gdb), `DC_DUMP
   "Controller C, slot 1" entry is missing: its place holds "ARCANE LIBRARY", a room name, so on
   real hardware that screen would label a card in controller C's first slot "ARCANE LIBRARY".
   `textpatch.c` renames it "Save Slot 5", matching it together with the entry before it.
+- **What a save needs:** the inventory's SAVE button is always drawn, but greyed unless Ash is at a chest
+  and has a save tape (object 112), on him or in the chest. The save uses up one tape. It stores the room
+  and the marker Ash came in by. On loading, the game's 15 chest rooms put him at the chest; any other room
+  uses the stored marker. A room without a save name is titled "unknown save point" (`textpatch.c` makes
+  that "Saved anywhere"), a leftover nobody could see in normal play as far as we can tell.
+- **Save anywhere** (`runtime/saveany.c`, two cheats, off by default) changes a few bytes in five or six of
+  the save scripts' methods: the chest test, the tape test, taking the tape (free only), and the way out of
+  the save screen, which would otherwise open the chest page wherever Ash is. The scripts are read one
+  2048-byte sector at a time through one small buffer, so a method split across two sectors is never
+  whole in RAM; `bios_hle.c` therefore looks at the sectors on either side as well. Checked in the game:
+  free and tape saves away from the chest, a save in the first cabin room, loading them, the tape count
+  before and after, and that the other card doesn't change. The tape run used another carried item in the
+  tape's place, because the test save had no tape on Ash.
 - **Imported saves:** saves in VMI/VMS form (the Planetweb browser's download format, used by
   emulators and save-sharing sites) go onto a card with `tools/vmu_import.py`. A Hellbilly
   House save imported this way loads into the level.
@@ -290,7 +303,7 @@ fewer enemies and a longer wait. Mushrooms never have a total either (4 at once,
 `spawnProcessFrame` also has leftovers of debug printing: two stretches that work out "every 300th
 frame" and then do nothing with it.
 
-**The `respawn = limited` option** (`runtime/respawn.c`, off by default) rewrites one of those stretches in
+**The Stay Dead option** (`stay_dead = on`; `respawn = limited` before 0.18.0; `runtime/respawn.c`, off by default) rewrites one of those stretches in
 RAM, as the file is read, so that an enemy wave with an interval and no total stops after twice its
 most-at-once number, counted with the game's own per-wave counter: 4 enemies on most forest paths, up to
 6 in AC52. The three other rooms in the table with an interval (AK09, AU01, BM11) are limited the same way.

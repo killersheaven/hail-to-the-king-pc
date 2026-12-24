@@ -13,5 +13,15 @@ void touch_shown_at_start(int on);          /* auto mode: start visible (Android
 int  touch_visible(void);
 uint16_t touch_buttons(uint8_t *ltrig, uint8_t *rtrig);   /* MAPLE_* bits; triggers raised to 255 while held */
 int  touch_stick(uint8_t *jx, uint8_t *jy);   /* 1 while a finger holds the analog stick; axes 0..255, 128 = centre */
+/* The layout: every control has its place and size, which the player can change. Places count from
+ * the nearest side of the window, so a layout made on one screen fits another. In settings.ini:
+ *   touch_a = right 0.225 bottom 0.295 1.0      side and distance (1 = the shorter side of the
+ *   touch_opacity = 0.7                         window), top/bottom and distance, then the size */
+#include <stddef.h>
+void touch_layout_reset(void);
+int  touch_layout_set(const char *key, const char *value);   /* 1: a layout key, understood */
+int  touch_layout_line(int i, char *out, size_t n);          /* the i-th changed line; 0 when there are no more */
+void touch_edit(int on);                    /* the editor: fingers move the controls and press nothing */
+int  touch_editing(void);                   /* 0 again once Done was tapped */
 /* the overlay as premultiplied RGBA, top row first; *dirty is set when it changed since the last call */
 const uint8_t *touch_image(int *w, int *h, int *dirty);
