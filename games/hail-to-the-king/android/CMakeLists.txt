@@ -11,6 +11,14 @@ set(SDL_SRC "" CACHE PATH "SDL2 source folder")
 if(NOT EXISTS "${SDL_SRC}/CMakeLists.txt")
   message(FATAL_ERROR "SDL_SRC must point at the SDL2 source folder")
 endif()
+# Reproducible build paths: file names compiled into the libraries are relative to these
+# short names, wherever the folders are, and debug information is left out.
+get_filename_component(REPO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../.. ABSOLUTE)
+foreach(map "${REPO_DIR}=src" "${CMAKE_BINARY_DIR}=build" "${SDL_SRC}=SDL2" "${CMAKE_ANDROID_NDK}=ndk")
+  add_compile_options("-ffile-prefix-map=${map}")       # the last match wins
+endforeach()
+add_link_options(-Wl,--strip-debug)
+
 set(SDL_SHARED ON CACHE BOOL "" FORCE)
 set(SDL_STATIC OFF CACHE BOOL "" FORCE)
 set(SDL_TEST OFF CACHE BOOL "" FORCE)

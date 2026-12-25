@@ -142,7 +142,7 @@ if (-not $Android) { $llvm = $dirs['llvm-mingw']; $sdl = Join-Path $dirs['sdl2']
 else {
     # Android SDK pieces through Google's sdkmanager: the platform library, build tools and the NDK
     $env:JAVA_HOME = $dirs['jdk']; $env:PATH = "$($dirs['jdk'])\bin;$env:PATH"
-    $sdk = Join-Path $Tools 'android-sdk'; $ndkVer = '27.2.12479018'
+    $sdk = Join-Path $Tools 'android-sdk'; $ndkVer = '30.0.16248370'
     $ndk = Join-Path $sdk "ndk\$ndkVer"; $bt = Join-Path $sdk 'build-tools\34.0.0'; $ajar = Join-Path $sdk 'platforms\android-34\android.jar'
     if (-not ((Test-Path (Join-Path $ndk 'build\cmake\android.toolchain.cmake')) -and (Test-Path (Join-Path $bt 'aapt2.exe')) -and (Test-Path $ajar))) {
         $sm = Join-Path $dirs['cmdline-tools'] 'bin\sdkmanager.bat'
@@ -174,15 +174,15 @@ if ($Android) {
     $adir = Join-Path $Game $(if ($SelfBuilding) { 'build\android-oneclick' } else { 'build\android' })
     $jit = if ($SelfBuilding) { 'ON' } else { 'OFF' }
     $fw = { param($p) $p -replace '\\', '/' }
-    Reset-IfMoved (Join-Path $adir 'native')
-    & $cmake -S (Join-Path $Game 'android') -B (Join-Path $adir 'native') -G Ninja "-DCMAKE_MAKE_PROGRAM=$(& $fw $ninja)" `
+    Reset-IfMoved (Join-Path $adir "native-$ndkVer")
+    & $cmake -S (Join-Path $Game 'android') -B (Join-Path $adir "native-$ndkVer") -G Ninja "-DCMAKE_MAKE_PROGRAM=$(& $fw $ninja)" `
         "-DCMAKE_TOOLCHAIN_FILE=$(& $fw (Join-Path $ndk 'build\cmake\android.toolchain.cmake'))" -DANDROID_ABI=arm64-v8a `
         -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release "-DSDL_SRC=$(& $fw $dirs['sdl2-src'])" "-DKH_DEVELOPER_TESTS=OFF -DJIT=$jit"
     if ($LASTEXITCODE -ne 0) { throw 'CMake configuration (Android) failed.' }
-    & $ninja -C (Join-Path $adir 'native')
+    & $ninja -C (Join-Path $adir "native-$ndkVer")
     if ($LASTEXITCODE -ne 0) { throw 'Compiling (Android) failed.' }
-    $libmain = Get-ChildItem (Join-Path $adir 'native') -Recurse -Filter 'libmain.so' | Select-Object -First 1
-    $libsdl  = Get-ChildItem (Join-Path $adir 'native') -Recurse -Filter 'libSDL2.so' | Select-Object -First 1
+    $libmain = Get-ChildItem (Join-Path $adir "native-$ndkVer") -Recurse -Filter 'libmain.so' | Select-Object -First 1
+    $libsdl  = Get-ChildItem (Join-Path $adir "native-$ndkVer") -Recurse -Filter 'libSDL2.so' | Select-Object -First 1
     if (-not $libmain -or -not $libsdl) { throw 'The native libraries were not built.' }
 
     # Java: SDL's activity classes + ours -> classes.dex

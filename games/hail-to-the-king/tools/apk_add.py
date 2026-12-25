@@ -2,7 +2,7 @@
 """Adds files to an APK made by aapt2 (which only holds the manifest, resources and assets).
 usage: apk_add.py <in.apk> <out.apk> <path in apk>=<file> ...
 Code (classes.dex) and native libraries go in compressed; the app sets extractNativeLibs."""
-import shutil, sys, zipfile
+import re, shutil, sys, zipfile
 from pathlib import Path
 src, dst = sys.argv[1], sys.argv[2]
 shutil.copyfile(src, dst)
@@ -43,3 +43,26 @@ with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as z:
             raise RuntimeError(f"Duplicate notice: {name}")
         z.write(path, name)
         print("added", name)
+
+# Reproducible build paths: the app must be the same wherever it is built, so no file in it
+# may hold a path inside a user's folder (C:\Users\name, /home/name, /Users/name or this
+# user's own home folder). Wide (UTF-16) text is looked at as well.
+USER_PATH = re.compile(rb"(?i)(?<![a-z0-9_.])(?:[a-z]:)?[\\/]+(?:users|home)[\\/]+[^\\/\s\"'<>:;|*?\x00-\x1f]+[\\/]")
+WIDE = re.compile(rb"(?:[\x20-\x7e]\0){8,}")
+HOME = re.sub(r"[\\/]+", "/", str(Path.home())).rstrip("/").lower().encode() + b"/"
+
+
+def user_paths(data):
+    for text in (data, *(w.replace(b"\0", b"") for w in WIDE.findall(data))):
+        if USER_PATH.search(text):
+            return True
+        if len(HOME) > 1 and HOME in re.sub(rb"[\\/]+", b"/", text).lower():
+            return True
+    return False
+
+
+with zipfile.ZipFile(dst) as z:
+    bad = [name for name in z.namelist() if user_paths(z.read(name))]
+if bad:
+    Path(dst).unlink()
+    sys.exit("Build folder paths found in: " + ", ".join(bad) + ". The app was not packaged.")

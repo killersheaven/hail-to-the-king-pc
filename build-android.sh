@@ -12,7 +12,7 @@
 # Needs: python3, cmake, ninja, a JDK 17+ (javac, jar, keytool), curl, unzip, and the
 # Android SDK pieces below. Point ANDROID_HOME at an SDK that has them, or leave it unset
 # and this script installs them into .tools/android-sdk (about 3 GB, once).
-#   platforms;android-34  build-tools;34.0.0  ndk;27.2.12479018
+#   platforms;android-34  build-tools;34.0.0  ndk;30.0.16248370
 # ABIS picks the CPU types to build for (default: arm64-v8a, every current phone and
 # handheld). ABIS="arm64-v8a x86_64" adds a build for x86_64 emulators and Chromebooks.
 # The result goes to android-build/. No game data is downloaded or included.
@@ -27,7 +27,7 @@ fi
 cd "$(dirname "$0")"; ROOT=$(pwd); G=$ROOT/games/hail-to-the-king; TOOLS=$ROOT/.tools
 OUT=$ROOT/android-build; A=$G/build/android
 ABIS=${ABIS:-arm64-v8a}
-NDK_VER=27.2.12479018; BT_VER=34.0.0; API=34; MIN_API=24
+NDK_VER=30.0.16248370; BT_VER=34.0.0; API=34; MIN_API=24
 SDL_VER=2.30.9
 mkdir -p "$TOOLS"
 
@@ -84,10 +84,10 @@ fi
 echo "== 4/5 compiling for Android ($ABIS)"
 LIBS=""
 for abi in $ABIS; do
-  cmake -S "$G/android" -B "$A/native-$abi" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+  cmake -S "$G/android" -B "$A/native-$NDK_VER-$abi" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-$MIN_API -DCMAKE_BUILD_TYPE=Release -DSDL_SRC="$SDL_SRC" -DKH_DEVELOPER_TESTS=OFF -DJIT=$JIT >/dev/null
-  cmake --build "$A/native-$abi" -j"$(nproc 2>/dev/null || echo 4)"
-  LIBS="$LIBS lib/$abi/libmain.so=$A/native-$abi/libmain.so lib/$abi/libSDL2.so=$A/native-$abi/SDL/libSDL2.so"
+  cmake --build "$A/native-$NDK_VER-$abi" -j"$(nproc 2>/dev/null || echo 4)"
+  LIBS="$LIBS lib/$abi/libmain.so=$A/native-$NDK_VER-$abi/libmain.so lib/$abi/libSDL2.so=$A/native-$NDK_VER-$abi/SDL/libSDL2.so"
 done
 
 echo "== 5/5 packaging the app"
