@@ -116,10 +116,26 @@ fi
 python3 "$G/tools/apk_add.py" "$A/base.apk" "$A/unsigned.apk" "classes.dex=$A/dex/classes.dex" $LIBS
 "$BT/zipalign" -f -p 4 "$A/unsigned.apk" "$A/aligned.apk"
 KS=$TOOLS/android-signing.keystore      # your own signing key, made once and kept for updates
+# Its password is never in this script: it comes from HTTK_ANDROID_STOREPASS or from a file in your home folder.
+PASSFILE=${HTTK_ANDROID_PASSFILE:-$HOME/.killersheaven-signing/hail-to-the-king-password.txt}
+if [ -z "${HTTK_ANDROID_STOREPASS:-}" ]; then
+  if [ ! -s "$PASSFILE" ]; then
+    if [ -f "$KS" ]; then
+      echo "Set HTTK_ANDROID_STOREPASS to the password of $KS, or put it in $PASSFILE." >&2
+      echo "A key made by an earlier version of this script has the password written in that version." >&2
+      exit 1
+    fi
+    mkdir -p "$(dirname "$PASSFILE")"
+    (umask 077; python3 -c 'import secrets; print(secrets.token_hex(16))' > "$PASSFILE")
+    echo "Made a password for your signing key: $PASSFILE  (keep a copy, updates need it)"
+  fi
+  HTTK_ANDROID_STOREPASS=$(tr -d '\r\n' < "$PASSFILE")
+fi
+export HTTK_ANDROID_STOREPASS
 [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -alias httk -keyalg RSA -keysize 2048 -validity 10000 \
-  -storepass hailtotheking -keypass hailtotheking -dname 'CN=Hail to the King PC build'
+  -storepass:env HTTK_ANDROID_STOREPASS -keypass:env HTTK_ANDROID_STOREPASS -dname 'CN=Hail to the King PC build'
 mkdir -p "$OUT"
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:hailtotheking --key-pass pass:hailtotheking \
+"$BT/apksigner" sign --ks "$KS" --ks-pass env:HTTK_ANDROID_STOREPASS --key-pass env:HTTK_ANDROID_STOREPASS \
   --out "$OUT/$APK" "$A/aligned.apk"
 rm -f "$OUT/$APK.idsig"
 cp "$G/dist/README-android.txt" "$OUT/"
