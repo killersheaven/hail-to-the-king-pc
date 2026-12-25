@@ -26,6 +26,7 @@ set(RT runtime.c hw.c bios_hle.c disc.c pvr.c dma.c maple.c aica.c aica_synth.c 
 list(TRANSFORM RT PREPEND ${GAME}/runtime/)
 list(APPEND RT ${GAME}/../../kh-launcher/khl.c)     # the shared launcher
 option(JIT "compile the game code at launch with the built-in TinyCC" OFF)
+option(KH_DEVELOPER_TESTS "Allow internal smoke-test splash override (never enable for official builds)" OFF)
 if(JIT)
   include(${GAME}/cmake/jit_embed.cmake)
   jit_embed(${CMAKE_BINARY_DIR}/embedded.c ${GAME})
@@ -41,6 +42,9 @@ add_library(main SHARED ${RT} ${GEN_SRC})
 target_include_directories(main PRIVATE ${GAME}/runtime ${GAME}/../../kh-launcher ${GEN_INC} ${GAME}/third_party/khronos ${CMAKE_BINARY_DIR}/sdlinc)
 if(JIT)
   target_compile_definitions(main PRIVATE DC_JIT=1)
+endif()
+if(KH_DEVELOPER_TESTS)
+  target_compile_definitions(main PRIVATE KH_DEVELOPER_TESTS=1)
 endif()
 # wrapping 32-bit arithmetic and type punning, as on the PC; no fused multiply-add, so the
 # game's floating-point results match the PC build bit for bit

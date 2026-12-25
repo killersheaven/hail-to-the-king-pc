@@ -85,7 +85,7 @@ echo "== 4/5 compiling for Android ($ABIS)"
 LIBS=""
 for abi in $ABIS; do
   cmake -S "$G/android" -B "$A/native-$abi" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-$MIN_API -DCMAKE_BUILD_TYPE=Release -DSDL_SRC="$SDL_SRC" -DJIT=$JIT >/dev/null
+    -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-$MIN_API -DCMAKE_BUILD_TYPE=Release -DSDL_SRC="$SDL_SRC" -DKH_DEVELOPER_TESTS=OFF -DJIT=$JIT >/dev/null
   cmake --build "$A/native-$abi" -j"$(nproc 2>/dev/null || echo 4)"
   LIBS="$LIBS lib/$abi/libmain.so=$A/native-$abi/libmain.so lib/$abi/libSDL2.so=$A/native-$abi/SDL/libSDL2.so"
 done
@@ -98,7 +98,10 @@ javac -nowarn -source 8 -target 8 -encoding UTF-8 -classpath "$AJAR" -d "$A/clas
 jar cf "$A/classes.jar" -C "$A/classes" .
 "$BT/d8" --release --min-api $MIN_API --lib "$AJAR" --output "$A/dex" "$A/classes.jar"
 # resources, manifest and the bundled textures -> APK; then code and libraries
-cp -r "$G/textures/." "$A/assets/textures/"
+cp -r "$G/textures/prompts" "$A/assets/textures/"
+if find "$G/android/res" -type f -path '*/mipmap-*/*' | grep -q .; then
+  echo "Use a clean source-review tree: old Android icon resources still exist." >&2; exit 1
+fi
 "$BT/aapt2" compile --dir "$G/android/res" -o "$A/res.zip"
 LINK_EXTRA=""
 if [ $SELF = 1 ]; then

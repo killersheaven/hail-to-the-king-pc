@@ -177,7 +177,7 @@ if ($Android) {
     Reset-IfMoved (Join-Path $adir 'native')
     & $cmake -S (Join-Path $Game 'android') -B (Join-Path $adir 'native') -G Ninja "-DCMAKE_MAKE_PROGRAM=$(& $fw $ninja)" `
         "-DCMAKE_TOOLCHAIN_FILE=$(& $fw (Join-Path $ndk 'build\cmake\android.toolchain.cmake'))" -DANDROID_ABI=arm64-v8a `
-        -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release "-DSDL_SRC=$(& $fw $dirs['sdl2-src'])" "-DJIT=$jit"
+        -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release "-DSDL_SRC=$(& $fw $dirs['sdl2-src'])" "-DKH_DEVELOPER_TESTS=OFF -DJIT=$jit"
     if ($LASTEXITCODE -ne 0) { throw 'CMake configuration (Android) failed.' }
     & $ninja -C (Join-Path $adir 'native')
     if ($LASTEXITCODE -ne 0) { throw 'Compiling (Android) failed.' }
@@ -200,7 +200,8 @@ if ($Android) {
     # resources, manifest and the bundled textures -> APK; then code and libraries
     $assets = Join-Path $adir 'assets'; if (Test-Path $assets) { Remove-Item -Recurse -Force $assets }
     New-Item -ItemType Directory -Force -Path (Join-Path $assets 'textures') | Out-Null
-    Copy-Item (Join-Path $Game 'textures\*') (Join-Path $assets 'textures') -Recurse -Force
+    Copy-Item (Join-Path $Game 'textures\prompts') (Join-Path $assets 'textures') -Recurse -Force
+    if (Get-ChildItem (Join-Path $Game 'android\res') -Directory -Filter 'mipmap-*' -ErrorAction SilentlyContinue | Get-ChildItem -File) { throw 'Use a clean source-review tree: old Android icon resources still exist.' }
     $aapt = Join-Path $bt 'aapt2.exe'; $resz = Join-Path $adir 'res.zip'
     & $aapt compile --dir (Join-Path $Game 'android\res') -o $resz
     if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed.' }
@@ -246,18 +247,19 @@ $bdir = Join-Path $Game $(if ($OneClick) { 'build\win-oneclick' } else { 'build\
 Reset-IfMoved $bdir
 $cc = (Join-Path $llvm 'bin\x86_64-w64-mingw32-clang.exe') -replace '\\', '/'
 & $cmake -S $Game -B $bdir -G Ninja "-DCMAKE_MAKE_PROGRAM=$($ninja -replace '\\','/')" "-DCMAKE_C_COMPILER=$cc" `
-    -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sdl "-DJIT=$(if ($OneClick) { 'ON' } else { 'OFF' })" "-DEXT_INC=$(($sdl + '\include') -replace '\\','/')" `
+    -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sdl "-DKH_DEVELOPER_TESTS=OFF -DJIT=$(if ($OneClick) { 'ON' } else { 'OFF' })" "-DEXT_INC=$(($sdl + '\include') -replace '\\','/')" `
     "-DSDL2_LIB=$(($sdl + '\lib\libSDL2.dll.a') -replace '\\','/')" -DCMAKE_EXE_LINKER_FLAGS=-static
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
 & $ninja -C $bdir
 if ($LASTEXITCODE -ne 0) { throw 'Compiling failed.' }
 
+if ((Test-Path (Join-Path $Out 'textures\33522E637940C0F6_512x256.png')) -or (Test-Path (Join-Path $Out 'icon.png'))) { throw 'Use a fresh output folder: old artwork remains here. Preserve saves.' }
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 Copy-Item (Join-Path $bdir 'hail-to-the-king.exe') $Out -Force
 Copy-Item (Join-Path $sdl 'bin\SDL2.dll') $Out -Force
 Copy-Item (Join-Path $Game $(if ($OneClick) { 'dist\README-oneclick.txt' } else { 'dist\README.txt' })) (Join-Path $Out 'README.txt') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $Out 'textures') | Out-Null
-Copy-Item (Join-Path $Game 'textures\*') (Join-Path $Out 'textures') -Recurse -Force
+Copy-Item (Join-Path $Game 'textures\prompts') (Join-Path $Out 'textures') -Recurse -Force
 Copy-Item (Join-Path $Root 'LICENSE') (Join-Path $Out 'LICENSE.txt') -Force
 if ($OneClick) {
     # what a program handed to other people has to carry: the licences of what's inside it

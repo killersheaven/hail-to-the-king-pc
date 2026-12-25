@@ -1,4 +1,4 @@
-Evil Dead: Hail to the King - unofficial recompilation, v0.18.0
+Evil Dead: Hail to the King - unofficial recompilation, v0.18.1
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3 (LICENSE.txt)
 
 This folder was built on your computer from your own disc. Start:
@@ -16,8 +16,8 @@ CONTROLS
   F12 screenshot, F8 save the 3D models on screen (captures folder), Esc quit.
 
 LEGAL SCREEN
-  The THQ legal screen at start-up is redrawn in high resolution, with the
-  credit line for this port (textures folder; turn off with HD art = off).
+  The original THQ legal screen is read from your own disc. Fixed Killers' Heaven
+  credit is shown on the launcher, startup splash and game window.
 
 OPTIONS (options.bat, or settings.ini)
   Four pages: Display, Controls, Game and Cheats (Tab, or LB / RB on a controller,
@@ -29,7 +29,7 @@ OPTIONS (options.bat, or settings.ini)
   prompts (Dreamcast, Xbox, PlayStation, Switch), keyboard controls, testing
   cheats (immortality, unlimited ammo, unlimited chainsaw
   fuel, Damascene blade - all off by default), HD art (an HD font drawn
-  while the game runs, and the HD legal screen).
+  while the game runs and generated button prompts).
   Game > Save slots: 2 (default) or 6, with eight saves in each.
   Game > Stay Dead (stay_dead in settings.ini): Off (default) is the game as
   it was made: on the forest paths enemies keep coming for as long as you

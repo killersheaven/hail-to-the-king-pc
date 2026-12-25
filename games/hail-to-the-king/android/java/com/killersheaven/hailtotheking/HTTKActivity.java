@@ -8,6 +8,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Process;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import android.provider.Settings;
 import android.system.Os;
 
@@ -48,6 +51,28 @@ public class HTTKActivity extends SDLActivity {
         } catch (Exception e) {
             /* some devices have no such settings screen: the app folder still works */
         }
+    }
+
+    /* Called only after the player confirms Reset in the native menu. Request an
+     * explicit foreground Activity in our own app, then let native exit normally.
+     * A bounded wait avoids a stuck SDL/native thread if the UI cannot respond. */
+    public boolean requestGameRestart() {
+        final CountDownLatch accepted = new CountDownLatch(1);
+        final boolean[] ok = {false};
+        runOnUiThread(() -> {
+            try {
+                Intent i = new Intent(this, ResetActivity.class);
+                i.putExtra("oldPid", Process.myPid());
+                startActivity(i);
+                ok[0] = true;
+            } catch (Exception ignored) {
+                // Native fallback tells the player to reopen manually.
+            } finally {
+                accepted.countDown();
+            }
+        });
+        try { return accepted.await(2, TimeUnit.SECONDS) && ok[0]; }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
     }
 
     /* Tells the game (HTTK_STORAGE_ROOTS, ':'-separated) where internal storage and every SD

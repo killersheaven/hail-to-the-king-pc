@@ -18,15 +18,18 @@ echo "== 2/4 translating it to C (a few minutes)"
 echo "== 3/4 compiling"
 GEN=Ninja; command -v ninja >/dev/null || GEN="Unix Makefiles"
 SDLI=$( (sdl2-config --cflags 2>/dev/null || echo) | tr ' ' '\n' | sed -n 's/^-I\(.*\)\/SDL2$/\1/p' | head -1)
-cmake -S "$G" -B "$G/build/linux" -G "$GEN" -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sdl \
+cmake -S "$G" -B "$G/build/linux" -G "$GEN" -DCMAKE_BUILD_TYPE=Release -DKH_DEVELOPER_TESTS=OFF -DPLATFORM=sdl \
   -DSDL2_LIB="${SDL2_LIB:-SDL2}" ${SDLI:+-DEXT_INC="$SDLI"} ${EXT_INC:+-DEXT_INC="$EXT_INC"} >/dev/null
 cmake --build "$G/build/linux" -j"$(nproc 2>/dev/null || echo 4)"
 echo "== 4/4 packaging"
-OUT=$ROOT/pc-build-linux; mkdir -p "$OUT"
+OUT=$ROOT/pc-build-linux
+if [ -e "$OUT/icon.png" ] || [ -e "$OUT/textures/33522E637940C0F6_512x256.png" ]; then
+  echo "Use a fresh output folder: old artwork remains here. Preserve saves." >&2; exit 1
+fi
+mkdir -p "$OUT"
 cp "$G/build/linux/hail-to-the-king" "$OUT/"
 cp "$G/dist/README.txt" "$OUT/" 2>/dev/null || true
-cp "$G/assets/app_icon.png" "$OUT/icon.png"
-mkdir -p "$OUT/textures"; cp -r "$G/textures/." "$OUT/textures/"
+mkdir -p "$OUT/textures"; cp -r "$G/textures/prompts" "$OUT/textures/"
 for m in play:"" options:" --options" launcher:" --launcher"; do
   n=${m%%:*}; a=${m#*:}
   printf '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./hail-to-the-king "%s"%s 2> log.txt\n' "$CUE" "$a" > "$OUT/$n.sh"; chmod +x "$OUT/$n.sh"

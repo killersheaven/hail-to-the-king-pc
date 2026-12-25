@@ -218,7 +218,7 @@ static uint32_t twiddle(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
 }
 static int ilog2(uint32_t v) { int n = 0; while ((1u << n) < v) n++; return n; }
 
-typedef struct { uint32_t key_tcw, key_tsp, pal_key, gen_sum; uint32_t a0, a1; GLuint tex; uint32_t last_used, updates; uint8_t never_ui, uploaded_ui, hd, legal; } texent;
+typedef struct { uint32_t key_tcw, key_tsp, pal_key, gen_sum; uint32_t a0, a1; GLuint tex; uint32_t last_used, updates; uint8_t never_ui, uploaded_ui, hd, legal, legal_footer; } texent;
 #define NTEX 1024
 static texent tcache[NTEX];
 static uint32_t frame_no;
@@ -256,7 +256,8 @@ void render_gl_set_options(int sharp, int hd, int prompts) { opt_sharp = sharp; 
 #define FONT_SHEET_HASH 0x9B28D9CBB4D57B31ull
 static uint32_t font_tex_addr = ~0u;      /* texture memory address of the font/button sheet, once seen */
 static int last_upload_hd, last_upload_legal;
-#define LEGAL_SHEET_HASH 0x33522E637940C0F6ull
+#include "legal_credit.h"
+static int last_upload_legal_footer, last_tex_legal_footer, legal_footer_frame;
 void render_gl_set_ui_mode(int m) { ui_mode = m; }
 static int ui_factor(void) {               /* menu/HUD art upscale factor for the current render size */
     if (ui_mode < 0) {
@@ -313,12 +314,35 @@ static int texpack_upload(uint32_t *px, uint32_t w, uint32_t h, uint32_t updates
         dump_ui_only = getenv("DC_TEXDUMP_UIONLY") != NULL;
         if (!pack_dir) pack_dir = "textures";
     }
-    if (updates > 3) return 0;                 /* changes every frame (movie, render target): not packable */
+    if (!legal_credit_probe(w,h,updates)) return 0; /* dynamic textures not packable, except exact legal dimensions */
     uint64_t hs = hash_pixels(px, (size_t)w * h, w, h);
     char name[64]; snprintf(name, sizeof name, "%016llX_%ux%u.png", (unsigned long long)hs, w, h);
     char path[1024];
     int is_font = hs == FONT_SHEET_HASH && w == 256 && h == 256;
-    last_upload_legal = hs == LEGAL_SHEET_HASH;
+    last_upload_legal = legal_credit_exact(w,h,hs);
+    /* Fixed credit from independent text-only alpha. Never load the former
+     * replacement artwork or redraw original rights text. At runtime verify
+     * the complete candidate strip of the exact disc texture is blank. */
+    if (last_upload_legal) {
+        extern uint64_t yuv_frames;
+        if(yuv_frames>0) { /* same stale post-movie legal-frame suppression on fresh upload */
+            const uint32_t black=0xff000000u;
+            p_glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,&black);
+            return 1;
+        }
+        int shift=-1;
+        uint32_t *credited=legal_credit_build(px,w,h,&shift);
+        if (credited) {
+            p_glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w*4,h*4,0,GL_RGBA,GL_UNSIGNED_BYTE,credited);
+            free(credited); last_upload_hd=1;
+            static int logged; if (!logged++) fprintf(stderr,"[credit] legal line in blank strip (offset %d)\n",shift);
+            return 1;
+        }
+        last_upload_legal_footer=1;
+        static int warned; if (!warned++) fprintf(stderr,"[credit] legal strip unsafe; separate footer\n");
+        return 0;
+    }
+    if(updates>3)return 0; /* nonlegal dynamic 512x256 keeps normal no-pack behavior */
     if (is_font) font_tex_addr = cur_tex_addr;
     const char *dir = opt_hd ? pack_dir : NULL; char pdir[1024];
     if (is_font && opt_prompts && pack_dir) {   /* button prompts for another controller: a variant of the font sheet */
@@ -431,6 +455,7 @@ static uint32_t decode_tex(uint32_t tcw, uint32_t tsp, uint32_t stride_reg) {
     return addr;
 }
 static GLuint get_texture(uint32_t tcw, uint32_t tsp, int ui, uint32_t stride_reg) {
+    last_tex_legal_footer=0;
     int fmt = (tcw >> 27) & 7, mip = tcw >> 31, vq = (tcw >> 30) & 1;
     int pal = fmt == 5 || fmt == 6;
     int scan = !pal && ((tcw >> 26) & 1), stride = scan && ((tcw >> 25) & 1);
@@ -461,7 +486,7 @@ static GLuint get_texture(uint32_t tcw, uint32_t tsp, int ui, uint32_t stride_re
      * would flash it for a frame: draw black instead, like the frames around it. */
     { extern uint64_t yuv_frames;
       if (e && e->legal && e->gen_sum == gs && yuv_frames > 0) { last_tex_hd = 0; return black_tex(); } }
-    if (e && e->gen_sum == gs && e->uploaded_ui == want_ui) { e->last_used = frame_no; last_tex_hd = e->hd; return e->tex; }
+    if (e && e->gen_sum == gs && e->uploaded_ui == want_ui) { e->last_used = frame_no; last_tex_hd = e->hd; last_tex_legal_footer=e->legal_footer; return e->tex; }
     if (!e) {   /* pick the least recently used slot in the probe window */
         e = &tcache[h0];
         for (int i = 0; i < 8; i++) { texent *t = &tcache[(h0 + i) % NTEX]; if (!t->tex) { e = t; break; } if (t->last_used < e->last_used) e = t; }
@@ -478,10 +503,12 @@ static GLuint get_texture(uint32_t tcw, uint32_t tsp, int ui, uint32_t stride_re
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
     cur_tex_addr = addr;
     e->hd = 0;
-    last_upload_legal = 0;
+    last_upload_legal = last_upload_legal_footer = 0;
     if (texpack_upload(tbuf, w, h, e->updates, want_ui)) e->hd = (uint8_t)last_upload_hd;
     else p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, tbuf);
     e->legal = (uint8_t)last_upload_legal;
+    e->legal_footer = (uint8_t)last_upload_legal_footer;
+    {extern uint64_t yuv_frames; last_tex_legal_footer=e->legal_footer&&yuv_frames==0;}
     last_tex_hd = e->hd;
     return e->tex;
 }
@@ -532,6 +559,7 @@ static int cmp_depth(const void *a, const void *b) {
 }
 
 static void set_state(const pvr_param *p, int list, int ui) {
+    last_tex_legal_footer=0;
     uint32_t isp = p->isp, tsp = p->tsp, tcw = p->tcw;
     int tex = (isp >> 25) & 1;
     int cull = (isp >> 27) & 3;
@@ -714,7 +742,7 @@ static void capture_frame(const pvr_frame *f) {
 }
 
 void render_gl_frame(const pvr_frame *f) {
-    frame_no++; render_frames++;
+    frame_no++; render_frames++; legal_footer_frame=0;
     classify(f);
     if (render_gl_capture_pending) { render_gl_capture_pending = 0; capture_frame(f); }
     /* strips -> triangle list, one draw per strip (keeps per-strip state and translucent sorting simple) */
@@ -801,6 +829,7 @@ void render_gl_frame(const pvr_frame *f) {
             if ((int32_t)sel[i].param != last_param) { set_state(&f->params[sel[i].param], list, pui[sel[i].param]); last_param = (int32_t)sel[i].param; }
             p_glUniform4f(u_uvc, sel[i].uvc[0], sel[i].uvc[1], sel[i].uvc[2], sel[i].uvc[3]);
             p_glDrawArrays(GL_TRIANGLES, sel[i].first, sel[i].count);
+            if(last_tex_legal_footer&&cur_fbo==(GLint)fbo)legal_footer_frame=1;
         }
         free(sel);
     }
@@ -821,16 +850,38 @@ void render_gl_read(uint8_t *rgba, int *w, int *h) {
 /* copy the last frame to the window's default framebuffer, letterboxed to 4:3 */
 static int present_stretch;
 void render_gl_set_stretch(int on) { present_stretch = on; }
+/* The fallback is a dedicated generated-text texture/FBO, not the shared
+ * touch overlay texture. Shrink the legal picture proportionally only when
+ * no safe blank strip was available, leaving an unobscured separate footer. */
+static GLuint legal_footer_fbo(void) {
+    static GLuint tex,fb; static int attempted;
+    if(attempted)return fb;
+    attempted=1; uint32_t *pixels=legal_credit_footer();
+    if(!pixels)return 0;
+    p_glGenTextures(1,&tex); p_glBindTexture(GL_TEXTURE_2D,tex);
+    p_glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,LEGAL_FOOTER_W,LEGAL_FOOTER_H,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    free(pixels); p_glGenFramebuffers(1,&fb); p_glBindFramebuffer(GL_READ_FRAMEBUFFER,fb);
+    p_glFramebufferTexture2D(GL_READ_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
+    if(p_glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)fb=0;
+    return fb;
+}
 void render_gl_present(int win_w, int win_h) {
     int w = win_w, h = win_w * 3 / 4;
     if (h > win_h) { h = win_h; w = win_h * 4 / 3; }
-    if (present_stretch) { w = win_w; h = win_h; }
-    int x = (win_w - w) / 2, y = (win_h - h) / 2;
+    GLuint footer=legal_footer_frame?legal_footer_fbo():0;
+    if (present_stretch&&!footer) { w = win_w; h = win_h; }
+    int total_h=h, fh=footer?h/14:0;
+    if(fh){h-=fh;w=h*4/3;}
+    int x = (win_w - w) / 2, y = (win_h - total_h) / 2;
     p_glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     p_glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
     p_glViewport(0, 0, win_w, win_h);
     p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT);
-    p_glBlitFramebuffer(0, 0, rt_w, rt_h, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    p_glBlitFramebuffer(0, 0, rt_w, rt_h, x, y+fh, x + w, y+fh+h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    if(fh) {
+        p_glBindFramebuffer(GL_READ_FRAMEBUFFER,footer);
+        p_glBlitFramebuffer(0,0,LEGAL_FOOTER_W,LEGAL_FOOTER_H,x,y+fh,x+w,y,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+    }
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
 }
 

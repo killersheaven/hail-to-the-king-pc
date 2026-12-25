@@ -28,8 +28,7 @@ static SDL_Texture *ui_load_png(SDL_Renderer *r, const char *path, int *w, int *
 }
 
 /* ---- the options ---- */
-enum { R_DISPLAY, R_MONITOR, R_WINDOW, R_RENDER, R_ASPECT, R_FILTER, R_HD, R_UI, R_PROMPTS,
-       R_KEYS, R_TOUCH, R_LAYOUT, R_RESPAWN, R_SLOTS, R_IMMORTAL, R_AMMO, R_FUEL, R_BLADE, R_SAVE_TAPE, R_SAVE_FREE, NROWS };
+#include "option_rows.h"
 static const khl_row rows_display[] = {
     { "Display", "Fullscreen uses your monitor's own resolution.\nWindowed opens a resizable window (F11 switches in game).", KHL_ROW_CHOICE, R_DISPLAY, 0 },
     { "Monitor", "Which monitor to use for fullscreen.", KHL_ROW_CHOICE, R_MONITOR, 0 },
@@ -78,7 +77,7 @@ static void row_status(int r, int *lvl, const char **text) {
     if (r == R_RESPAWN) { *text = "Works: checked against the game's own scripts. Boss fights and item drops don't change."; return; }
     if (r == R_SLOTS) { *text = "Works. Going back to 2 keeps the saves in Slots 3-6; they show again with 6."; return; }
     if (r == R_SAVE_TAPE || r == R_SAVE_FREE) { *text = "Use at your own risk; keep a normal save too. Loads at the room's entrance."; return; }
-    if (r == R_HD) *text = "Works: HD font and legal screen. The title screen keeps its original art.";
+    if (r == R_HD) *text = "Works: HD font and prompt art. Original rights notices stay unchanged; fixed legal credit is independent of HD.";
     else if (r >= R_IMMORTAL) *text = "Works (testing aid).";
 }
 static const char *disp_names[2] = { "Fullscreen", "Windowed" };
@@ -675,7 +674,7 @@ static const khl_extra extras[] = {
 };
 
 #ifndef HTTK_VERSION
-#define HTTK_VERSION "0.18.0"
+#define HTTK_VERSION "0.18.1-v2-reset-review"
 #endif
 static const char *about_text =
     "Evil Dead: Hail to the King (Dreamcast, 2000) by Heavy Iron Studios and THQ, "
@@ -688,6 +687,10 @@ static const char *about_text =
     "Fonts: Courier Prime and EB Garamond (SIL Open Font License). "
     "Libraries: SDL2, pl_mpeg, stb_image and stb_truetype. Cheat addresses from the published "
     "Dreamcast CodeBreaker codes.\n\n"
+#if defined(DC_JIT)
+    "TinyCC copyright (c) 2001-2004 Fabrice Bellard and contributors; GNU LGPL. "
+    "See the included TinyCC COPYING and rebuild/relink instructions.\n\n"
+#endif
     "Evil Dead and its related characters are trademarks of their respective owners. "
     "This port is not affiliated with or endorsed by them.";
 
@@ -745,7 +748,7 @@ static int options_window_ex(int launcher) {
     static int scanned;
     khl_game g = {
         "Evil Dead: Hail to the King", "EVIL DEAD", "Hail to the King",
-        "Unofficial recompilation (c) 2026 Killers' Heaven", about_text,
+        "RECOMPILED BY KILLERS' HEAVEN, 2026", about_text,
         (int)(sizeof pages / sizeof *pages), pages, 1, binds,
         (int)(sizeof extras / sizeof *extras), extras,
         ui_value, row_change, row_activate, row_status,

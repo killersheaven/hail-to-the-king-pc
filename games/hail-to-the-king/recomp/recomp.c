@@ -930,34 +930,90 @@ int rc_parse_names(const char *t, rc_name **out) {
     }
     *out = v; return n;
 }
-/* {"address": "8C00F400", "size": 3072, "rows": [[256, "bin", 221104], [304, "hex", "6461..."], ...]} */
-uint8_t *rc_build_overlay(const char *j, const uint8_t *im, size_t imlen, uint32_t *base, size_t *len) {
-    const char *p = strstr(j, "\"address\""); if (!p) return NULL;
-    p = strchr(p + 9, '"'); if (!p) return NULL;
-    *base = (uint32_t)strtoul(p + 1, NULL, 16);
-    p = strstr(j, "\"size\""); if (!p) return NULL;
-    p = strchr(p, ':'); if (!p) return NULL;
-    size_t size = strtoul(p + 1, NULL, 10);
-    uint8_t *o = calloc(size ? size : 1, 1);
-    p = strstr(j, "\"rows\""); if (!p) { free(o); return NULL; }
-    p = strchr(p, '['); if (!p) { free(o); return NULL; }
-    p++;
-    for (;;) {
-        p = strchr(p, '['); if (!p) break;
-        char *e; size_t a = strtoul(p + 1, &e, 10);
-        const char *k = strchr(e, '"'); if (!k) break;
-        int isbin = !strncmp(k + 1, "bin", 3);
-        const char *ve = strchr(k + 1, '"'); if (!ve) break;
-        const char *q = ve + 1; while (*q == ',' || *q == ' ' || *q == '\n' || *q == '\r' || *q == '\t') q++;
-        if (a + 16 > size) break;
-        if (isbin) { size_t v = strtoul(q, (char **)&q, 10); if (v + 16 <= imlen) memcpy(o + a, im + v, 16); }
-        else {
-            q++;                                            /* opening quote */
-            for (int i = 0; i < 16 && q[0] && q[1] && q[0] != '"'; i++, q += 2) { char hx[3] = {q[0], q[1], 0}; o[a + i] = (uint8_t)strtoul(hx, NULL, 16); }
-        }
-        p = strchr(q, ']'); if (!p) break;
-        p++;
+/* Offset-only analysis overlay recipe. The ordered schema is deliberate: only our
+ * canonical metadata is supported, not arbitrary JSON. Unlisted RAM bytes are
+ * absent analysis data; they must never be restored into guest memory. */
+static void ov_ws(const char **p) {
+    while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
+}
+static int ov_take(const char **p, const char *token) {
+    ov_ws(p); size_t n = strlen(token);
+    if (strncmp(*p, token, n)) return 0;
+    *p += n; return 1;
+}
+static int ov_number(const char **p, size_t *v) {
+    ov_ws(p); const char *q = *p; size_t n = 0;
+    if (*q < '0' || *q > '9') return 0;
+    if (*q == '0' && q[1] >= '0' && q[1] <= '9') return 0;
+    do { unsigned d = (unsigned)(*q++ - '0');
+         if (n > (SIZE_MAX - d) / 10) return 0;
+         n = n * 10 + d;
+    } while (*q >= '0' && *q <= '9');
+    *p = q; *v = n; return 1;
+}
+static int ov_hex32(const char **p, uint32_t *v) {
+    if (!ov_take(p, "\"")) return 0;
+    uint32_t n = 0;
+    for (int i = 0; i < 8; ++i) {
+        unsigned char c = (unsigned char)**p; unsigned d;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+        else return 0;
+        n = (n << 4) | d; ++*p;
     }
-    *len = size;
-    return o;
+    if (**p != '\"') return 0;
+    ++*p; *v = n; return 1;
+}
+/* Standard CRC-32/ISO-HDLC, used with exact program size as a compatibility gate,
+ * not as a cryptographic authenticity check. */
+static uint32_t ov_crc32(const uint8_t *p, size_t n) {
+    uint32_t t[256];
+    for (unsigned i = 0; i < 256; ++i) {
+        uint32_t x = i;
+        for (int j = 0; j < 8; ++j) x = (x >> 1) ^ (0xEDB88320u & (0u - (x & 1u)));
+        t[i] = x;
+    }
+    uint32_t c = ~0u;
+    for (size_t i = 0; i < n; ++i) c = t[(c ^ p[i]) & 255u] ^ (c >> 8);
+    return ~c;
+}
+uint8_t *rc_build_overlay(const char *j, const uint8_t *im, size_t imlen, uint32_t *base, size_t *len) {
+    uint8_t *out = NULL, *used = NULL; size_t size, image_size, rows = 0;
+    uint32_t addr, crc; const char *p = j;
+    if (!base || !len) return NULL;
+    *base = 0; *len = 0;
+    if (!j || !im || !ov_take(&p, "{") || !ov_take(&p, "\"address\"") || !ov_take(&p, ":") || !ov_hex32(&p, &addr) ||
+        !ov_take(&p, ",") || !ov_take(&p, "\"size\"") || !ov_take(&p, ":") || !ov_number(&p, &size) ||
+        !ov_take(&p, ",") || !ov_take(&p, "\"image_size\"") || !ov_take(&p, ":") || !ov_number(&p, &image_size) ||
+        !ov_take(&p, ",") || !ov_take(&p, "\"image_crc32\"") || !ov_take(&p, ":") || !ov_hex32(&p, &crc) ||
+        !ov_take(&p, ",") || !ov_take(&p, "\"rows\"") || !ov_take(&p, ":") || !ov_take(&p, "[")) return NULL;
+    /* This title's reviewed analysis window and 3 trampoline ranges are fixed. */
+    if (addr != 0x8C00F400u || size != 3072 || image_size != imlen || crc != ov_crc32(im, imlen)) return NULL;
+    out = calloc(size, 1); used = calloc(size, 1);
+    if (!out || !used) goto fail;
+    for (;;) {
+        size_t a, v, span;
+        if (!ov_take(&p, "[") || !ov_number(&p, &a) || !ov_take(&p, ",")) goto fail;
+        if (ov_take(&p, "\"bin\"")) span = 16;
+        else if (ov_take(&p, "\"bin4\"")) span = 4;
+        else goto fail; /* no literal or unknown rows */
+        if (!ov_take(&p, ",") || !ov_number(&p, &v) || !ov_take(&p, "]")) goto fail;
+        if (a > size || span > size - a || v > imlen || span > imlen - v) goto fail;
+        for (size_t i = 0; i < span; ++i) if (used[a+i]) goto fail;
+        memcpy(out + a, im + v, span); memset(used + a, 1, span); ++rows;
+        if (ov_take(&p, "]")) break;
+        if (!ov_take(&p, ",")) goto fail;
+    }
+    if (!rows || !ov_take(&p, "}")) goto fail;
+    ov_ws(&p); if (*p) goto fail;
+    /* Every code byte and provably sourced live-read word must be covered. The
+     * omitted data areas must stay absent; never accept partial or extra spans. */
+    for (size_t i = 0; i < size; ++i) {
+        int required = (i >= 0x100 && i < 0x134) || (i >= 0x400 && i < 0x434) || (i >= 0x600 && i < 0x634);
+        if (!!used[i] != required) goto fail;
+    }
+    free(used); *base = addr; *len = size; return out;
+fail:
+    free(used); free(out); return NULL;
 }

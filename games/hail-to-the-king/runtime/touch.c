@@ -20,6 +20,8 @@
 #include "touch.h"
 #include "maple.h"
 #include <math.h>
+#include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,7 +33,12 @@ enum { MAXF = 10 };
 static struct { int used; int64_t id; float x, y; int on; } fing[MAXF];   /* on: 1 d-pad, 2 stick, 3 a control or button of the editor */
 static int editing, mode = TOUCH_AUTO, style, shown, win_w = 1280, win_h = 720;
 
-void touch_set_mode(int m) { mode = m; }
+void touch_set_mode(int m) {
+    /* OFF ignores release events, so discard contacts before hiding and before
+     * re-enabling. Never resurrect a press from a previous overlay session. */
+    if (mode != m && (mode == TOUCH_OFF || m == TOUCH_OFF)) memset(fing, 0, sizeof fing);
+    mode = m;
+}
 void touch_set_style(int s) { style = s & 3; }
 void touch_set_size(int w, int h) { if (w > 0 && h > 0) { win_w = w; win_h = h; } }
 void touch_shown_at_start(int on) { shown = on; }
@@ -79,30 +86,74 @@ static void put(int i, float x, float y) {            /* pixels -> from the near
     p->bottom = y > H / 2; p->y = (p->bottom ? H - y : y) / s;
     changes++;
 }
+/* Parse complete whitespace-delimited tokens, not partial scanf conversions.
+ * Reject non-finite/overflowing numbers before clamping or touching the active layout. */
+static const char *layout_space(const char *p) {
+    while (*p && isspace((unsigned char)*p)) p++;
+    return p;
+}
+static int layout_word(const char **input, char *word, size_t size) {
+    const char *p = layout_space(*input), *start = p;
+    while (*p && !isspace((unsigned char)*p)) p++;
+    size_t len = (size_t)(p - start);
+    if (!len || len >= size) return 0;
+    memcpy(word, start, len); word[len] = 0; *input = p; return 1;
+}
+static int layout_number(const char **input, float *value) {
+    const char *p = layout_space(*input);
+    char *end;
+    errno = 0;
+    float f = strtof(p, &end);
+    if (end == p || errno == ERANGE || !isfinite(f) || (*end && !isspace((unsigned char)*end))) return 0;
+    *input = end; *value = f; return 1;
+}
 int touch_layout_set(const char *key, const char *value) {
-    if (!have_plan) touch_layout_reset();
-    if (strncmp(key, "touch_", 6)) return 0;
-    float x, y, z; char h[8], v[8]; int end = 0;
+    if (!key || !value || strncmp(key, "touch_", 6)) return 0;
+    float x, y, z; char h[8], v[8]; const char *p = value;
     if (!strcmp(key + 6, "opacity")) {
-        if (sscanf(value, "%f %n", &x, &end) != 1 || value[end] || !(x == x)) return 0;
+        if (!layout_number(&p, &x) || *layout_space(p)) return 0;
+        if (!have_plan) touch_layout_reset();
         opacity = limit(x, 0.2f, 1); changes++; return 1;
     }
     for (int i = 0; i < NPARTS; i++) if (!strcmp(key + 6, part_name[i])) {
-        if (sscanf(value, "%7s %f %7s %f %f %n", h, &x, v, &y, &z, &end) != 5 || value[end]) return 0;
+        if (!layout_word(&p, h, sizeof h) || !layout_number(&p, &x) ||
+            !layout_word(&p, v, sizeof v) || !layout_number(&p, &y) ||
+            !layout_number(&p, &z) || *layout_space(p)) return 0;
         int side = !strcmp(h, "left") ? 0 : !strcmp(h, "centre") ? 1 : !strcmp(h, "right") ? 2 : -1, bottom = !strcmp(v, "bottom");
-        if (side < 0 || (!bottom && strcmp(v, "top")) || !(fabsf(x) <= 4) || !(fabsf(y) <= 4) || !(z > 0)) return 0;   /* "nan" fails too */
-        spot p = { side, x, bottom, y, limit(z, SMALLEST, LARGEST) }; plan[i] = p; changes++; return 1;
+        if (side < 0 || (!bottom && strcmp(v, "top")) || fabsf(x) > 4 || fabsf(y) > 4 || z <= 0) return 0;
+        if (!have_plan) touch_layout_reset();
+        spot pos = { side, x, bottom, y, limit(z, SMALLEST, LARGEST) }; plan[i] = pos; changes++; return 1;
     }
     return 0;
 }
+/* Preserve normal editor tenths in the existing format; retain more precise
+ * user-entered finite values instead of silently rounding to the nearest tenth. */
+static void layout_scalar(float f, char *out, size_t n) {
+    if (f == roundf(f * 10) / 10) snprintf(out, n, "%.1f", f);
+    else snprintf(out, n, "%.9g", f);
+}
 int touch_layout_line(int want, char *out, size_t n) {
     static const char *sides[3] = { "left", "centre", "right" };
+    if (!out || !n || want < 0) return 0;
+    out[0] = 0;
     if (!have_plan) touch_layout_reset();
-    if (opacity != OPACITY && want-- == 0) { snprintf(out, n, "touch_opacity = %.1f", opacity); return 1; }
+    char scalar[32];
+    int written;
+    if (opacity != OPACITY && want-- == 0) {
+        layout_scalar(opacity, scalar, sizeof scalar);
+        written = snprintf(out, n, "touch_opacity = %s", scalar);
+        if (written < 0 || (size_t)written >= n) { out[0] = 0; return 0; }
+        return 1;
+    }
     for (int i = 0; i < NPARTS; i++) {
         const spot *p = &plan[i], *d = &standard[i];
         if (p->side == d->side && p->x == d->x && p->bottom == d->bottom && p->y == d->y && p->size == d->size) continue;
-        if (want-- == 0) { snprintf(out, n, "touch_%s = %s %.4f %s %.4f %.1f", part_name[i], sides[p->side], p->x, p->bottom ? "bottom" : "top", p->y, p->size); return 1; }
+        if (want-- == 0) {
+            layout_scalar(p->size, scalar, sizeof scalar);
+            written = snprintf(out, n, "touch_%s = %s %.4f %s %.4f %s", part_name[i], sides[p->side], p->x, p->bottom ? "bottom" : "top", p->y, scalar);
+            if (written < 0 || (size_t)written >= n) { out[0] = 0; return 0; }
+            return 1;
+        }
     }
     return 0;
 }
@@ -403,4 +454,79 @@ const uint8_t *touch_image(int *w, int *h, int *dirty) {
     }
     *w = iw; *h = ih;
     return img;
+}
+
+/* In-game host menu shares the CPU drawing primitives. Force the normal pad
+ * image dirty on returning, because render_gl_overlay has one cached texture. */
+static int menu_valid;
+void touch_modal_clear(void) { memset(fing, 0, sizeof fing); have_img = menu_valid = 0; }
+int touch_finger_known(int64_t id) {
+    for (int i=0;i<MAXF;i++) if (fing[i].used && fing[i].id==id) return 1;
+    return 0;
+}
+int touch_menu_hit(float x, float y) {
+    if (x < 0.20f || x > 0.80f) return -1;
+    for (int i = 0; i < 3; ++i) if (fabsf(y - (0.39f + i * 0.14f)) <= 0.055f) return i;
+    return -1;
+}
+const uint8_t *touch_menu_image(int *w, int *h, int *dirty, int selected, int stretch, int touch_mode) {
+    static int old_sel = -1, old_stretch = -1, old_mode = -1;
+    int nw = win_w / 2, nh = win_h / 2;
+    if (nw <= 0 || nh <= 0) { *w = *h = *dirty = 0; return NULL; }
+    *dirty = !menu_valid || have_img || !img || nw != iw || nh != ih || old_sel != selected || old_stretch != stretch || old_mode != touch_mode;
+    if (*dirty) {
+        if (nw != iw || nh != ih || !img) {
+            free(img); iw = nw; ih = nh; img = malloc((size_t)iw * ih * 4);
+            if (!img) { iw = ih = 0; *w = *h = 0; return NULL; }
+        }
+        memset(img, 0, (size_t)iw * ih * 4);
+        for (size_t i = 0; i < (size_t)iw * ih; ++i) img[i*4+3] = 144;
+        old_sel = selected; old_stretch = stretch; old_mode = touch_mode; have_img = 0; menu_valid = 1;
+        float scale = (float)(iw < ih ? iw : ih);
+        col white = {1,1,1,1}, gold = {1,0.76f,0.28f,1}, base = {0.08f,0.09f,0.12f,0.96f};
+        text("PAUSED - OPTIONS", iw * .5f, ih * .20f, scale * .075f, white);
+        const char *rows[3] = {"Resume", stretch ? "Aspect: stretch" : "Aspect: original 4:3",
+            touch_mode == TOUCH_OFF ? "Touch controls: off" : touch_mode == TOUCH_ON ? "Touch controls: on" : "Touch controls: auto"};
+        for (int i = 0; i < 3; ++i) {
+            float y = ih * (.39f + i * .14f);
+            shape(iw * .5f, y, iw * .30f, ih * .055f, scale * .02f, base, i == selected ? gold : white, scale * .004f);
+            text(rows[i], iw * .5f, y, scale * .052f, i == selected ? gold : white);
+        }
+        text("D-pad / A: select   B: resume   or tap", iw * .5f, ih * .87f, scale * .035f, white);
+    }
+    *w = iw; *h = ih; return img;
+}
+
+/* Host settings view, reuses the same premultiplied drawing cache as the pad. */
+const uint8_t *touch_settings_image(int *w,int *h,int *dirty,const os_view_t *view) {
+    static os_view_t old_view;
+    int nw=win_w/2, nh=win_h/2;
+    if (nw<=0||nh<=0) { *w=*h=*dirty=0; return NULL; }
+    *dirty=!menu_valid||have_img||!img||nw!=iw||nh!=ih||memcmp(&old_view,view,sizeof old_view);
+    if (*dirty) {
+        if (nw!=iw||nh!=ih||!img) {
+            free(img); iw=nw; ih=nh; img=malloc((size_t)iw*ih*4);
+            if (!img) { iw=ih=0; *w=*h=0; return NULL; }
+        }
+        memset(img,0,(size_t)iw*ih*4);
+        for (size_t i=0;i<(size_t)iw*ih;i++) img[i*4+3]=180;
+        old_view=*view; have_img=0; menu_valid=1;
+        float u=(float)(iw<ih?iw:ih);
+        col white={1,1,1,1}, gold={1,.76f,.28f,1}, dim={.65f,.65f,.65f,1}, base={.08f,.09f,.12f,.98f};
+        text(view->title,iw*.5f,ih*.078f,u*.067f,white);
+        text("WARNING: settings untested during gameplay",iw*.5f,ih*.155f,u*.042f,gold);
+        for (int i=0;i<view->count;i++) {
+            float y=ih*(.27f+.105f*i);
+            col c=view->disabled[i]?dim:(i==view->selected?gold:white);
+            shape(iw*.5f,y,iw*.44f,ih*.047f,u*.014f,base,c,u*.004f);
+            text(view->label[i],iw*.29f,y,u*.042f,c);
+            text(view->value[i],iw*.73f,y,u*.037f,c);
+        }
+        const char *nav[3]={"< Page","Resume","Page >"};
+        float nx[3]={.175f,.5f,.825f};
+        for (int i=0;i<3;i++) { shape(iw*nx[i],ih*.87f,iw*.125f,ih*.04f,u*.012f,base,white,u*.003f); text(nav[i],iw*nx[i],ih*.87f,u*.045f,white); }
+        text(view->status,iw*.5f,ih*.758f,u*.036f,view->confirm||view->capture?gold:white);
+        text(view->detail,iw*.5f,ih*.955f,u*.032f,view->confirm||view->capture?gold:white);
+    }
+    *w=iw; *h=ih; return img;
 }

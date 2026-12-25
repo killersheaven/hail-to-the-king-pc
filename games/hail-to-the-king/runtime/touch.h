@@ -25,3 +25,12 @@ void touch_edit(int on);                    /* the editor: fingers move the cont
 int  touch_editing(void);                   /* 0 again once Done was tapped */
 /* the overlay as premultiplied RGBA, top row first; *dirty is set when it changed since the last call */
 const uint8_t *touch_image(int *w, int *h, int *dirty);
+
+/* Host-only in-game menu: bypass the gameplay pad, including when touch is off. */
+void touch_modal_clear(void);
+const uint8_t *touch_menu_image(int *w, int *h, int *dirty, int selected, int stretch, int touch_mode);
+int touch_menu_hit(float x, float y);
+int touch_finger_known(int64_t id);
+
+#include "overlay_settings.h"
+const uint8_t *touch_settings_image(int *w,int *h,int *dirty,const os_view_t *view);

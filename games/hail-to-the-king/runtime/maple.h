@@ -9,3 +9,5 @@ enum {
     MAPLE_UP = 0x0010, MAPLE_DOWN = 0x0020, MAPLE_LEFT = 0x0040, MAPLE_RIGHT = 0x0080,
     MAPLE_Z = 0x0100, MAPLE_Y = 0x0200, MAPLE_X = 0x0400, MAPLE_D = 0x0800
 };
+
+int maple_reset_allowed(void); /* host reset refused during/recent VMU write */

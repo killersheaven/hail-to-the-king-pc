@@ -5,13 +5,13 @@
   "system": "Dreamcast",
   "type": "recomp",
   "project": "Evil Dead: Hail to the King, unofficial recompilation",
-  "status": "playable",
+  "status": "released",
   "targets": [
     "Windows",
     "Linux",
     "Android"
   ],
-  "approach": "The game's SH-4 program is translated to C ahead of time and runs on a reimplementation of the Dreamcast's graphics, sound and controller hardware; the build is made on the player's own machine from their own disc.",
+  "approach": "The game\u2019s SH-4 program is translated to C on the player\u2019s computer, either ahead of time or at startup in the one-click mode, and runs on a reimplementation of the Dreamcast hardware. The player supplies the supported original USA disc.",
   "original": {
     "region": "USA"
   },
@@ -27,5 +27,5 @@
       "url": "https://github.com/killersheaven/hail-to-the-king-pc/releases"
     }
   ],
-  "notes": "Boots, plays and saves start to finish on Windows, Linux and Android. Needs your own Redump-style .cue/.bin of the USA disc. Touch controls on Android are new in 0.18.0 and not yet tried on a phone."
+  "notes": "Public v0.18.0 is a source-only prerelease. Earlier Windows and Linux runs and Android touch controls, shortcut and slot-3 tests were reported; full cross-platform playthroughs are not established here. The v0.18.1 candidate is awaiting final validation and has not been published. Requires your own Redump-style USA disc CUE/BIN files."
 }

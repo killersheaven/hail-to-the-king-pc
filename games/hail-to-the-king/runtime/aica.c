@@ -255,9 +255,12 @@ static void tick_sample(void) {
 
 /* Runs the sound side for n samples. With the thread, the lock is taken per sample, so the
  * SH-4 never waits longer than one sample's worth of ARM7 work for a register. */
-static void run_samples(uint64_t n) {
+static int modal_paused;       /* atomic; worker checks under the per-sample lock */
+static unsigned modal_epoch;  /* atomic; reset worker host-time accumulator on resume */
+static void run_samples(uint64_t n, unsigned epoch) {
     for (uint64_t i = 0; i < n; i++) {
         lk();
+        if (__atomic_load_n(&modal_paused, __ATOMIC_ACQUIRE) || epoch != __atomic_load_n(&modal_epoch, __ATOMIC_ACQUIRE)) { unlk(); break; }
         tick_sample();
         if (arm_running) arm7_run(ARM_PER_SAMPLE);
         unlk();
@@ -287,22 +290,34 @@ static uint64_t mono_ns(void) {      /* the thread's own clock: hw_now_ns belong
 }
 static void *sound_main(void *arg) {
     (void)arg;
-    uint64_t last = 0, frac = 0;
+    uint64_t last = 0, frac = 0; unsigned epoch = 0;
     while (!__atomic_load_n(&stopping, __ATOMIC_ACQUIRE)) {
+        unsigned e = __atomic_load_n(&modal_epoch, __ATOMIC_ACQUIRE);
+        if (epoch != e) { epoch = e; last = 0; frac = 0; }
         uint64_t now = mono_ns();
         /* the game's loop stopped (app in the background, a long load): stand still, as the
          * single-thread version did, instead of running ahead and burning battery */
         int64_t idle = (int64_t)(now - __atomic_load_n(&heartbeat_ns, __ATOMIC_RELAXED));   /* signed: the beat may be newer than now */
-        if (idle > 200000000) {
+        if (__atomic_load_n(&modal_paused, __ATOMIC_ACQUIRE) || idle > 200000000) {
             last = 0; frac = 0;
             struct timespec t = { 0, 5000000 }; nanosleep(&t, NULL);
             continue;
         }
-        run_samples(samples_due(now, &last, &frac));
+        run_samples(samples_due(now, &last, &frac), epoch);
         struct timespec t = { 0, 1000000 };              /* ~1 ms batches (44 samples) */
         nanosleep(&t, NULL);
     }
     return NULL;
+}
+void aica_modal_pause(int on) {
+    if (on) {
+        __atomic_store_n(&modal_paused, 1, __ATOMIC_RELEASE);
+        lk(); unlk(); /* barrier: an in-flight ARM7/sample must finish before menu */
+    } else {
+        __atomic_store_n(&heartbeat_ns, mono_ns(), __ATOMIC_RELAXED);
+        __atomic_add_fetch(&modal_epoch, 1, __ATOMIC_RELEASE);
+        __atomic_store_n(&modal_paused, 0, __ATOMIC_RELEASE);
+    }
 }
 static void stop_thread(void) {
     __atomic_store_n(&stopping, 1, __ATOMIC_RELEASE);
@@ -333,7 +348,7 @@ void aica_step(uint64_t now_ns) {
         want_thread = 0;
         fprintf(stderr, "[aica] could not start the sound thread; running it on the game's thread\n");
     }
-    run_samples(samples_due(now_ns, &last_ns, &frac_ns));
+    run_samples(samples_due(now_ns, &last_ns, &frac_ns), __atomic_load_n(&modal_epoch, __ATOMIC_ACQUIRE));
 }
 
 /* also called from the Ctrl+C / SIGTERM handler, which may have interrupted the game's

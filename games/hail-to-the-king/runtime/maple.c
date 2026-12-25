@@ -15,6 +15,10 @@
  */
 #include "sh4ctx.h"
 #include "maple.h"
+#include "reset_policy.h"
+uint64_t hw_now_ns(void);
+static reset_save_guard_t reset_guard;
+int maple_reset_allowed(void) { return reset_save_allowed(&reset_guard,hw_now_ns()); }
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -175,7 +179,9 @@ static void vmu_frame(uint32_t out, int cmd, int from, uint32_t me, uint32_t dat
             uint32_t len = (uint32_t)(n - 2) * 4, off = blk * 512 + phase * 128;
             if ((loc & 0xFF) == 0 && blk <= 255 && off + len <= sizeof vmu) {
                 for (uint32_t i = 0; i < len; i++) vmu[off + i] = R8(data + 8 + i);
+                reset_save_begin(&reset_guard);
                 vmu_save_range(off, len);
+                reset_save_end(&reset_guard,hw_now_ns());
                 static int logged; if (logged++ < 4) fprintf(stderr, "[vmu] write block %u phase %u (%u bytes)\n", blk, phase, len);
             }
         }

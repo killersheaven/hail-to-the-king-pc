@@ -21,7 +21,16 @@ int dma_reg_write(uint32_t a, uint32_t v);
 uint64_t pvr_render_count, pvr_ta_init;
 extern uint64_t sq_flushes, sq_ta_flushes;
 /* ---------- time ---------- */
-static uint64_t t0_ns;
+static uint64_t t0_ns, pause_host_ns;
+static uint64_t host_ns(void) {
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec;
+}
+/* Host-only modal time must never advance the guest clocks. Called on the guest thread. */
+void hw_host_pause(int on) {
+    if (on && !pause_host_ns) pause_host_ns = host_ns();
+    else if (!on && pause_host_ns) { if (t0_ns) t0_ns += host_ns() - pause_host_ns; pause_host_ns = 0; }
+}
 /* DC_VCLOCK=<ns>: deterministic test mode. Time advances by <ns> at every slow
  * interrupt poll (every 4096 loop back-edges) instead of following the host
  * clock, so scripted-input runs repeat exactly regardless of host speed. */
@@ -36,8 +45,7 @@ static uint64_t now_ns(void) {
         hw_vclock_step = 0; base = hw_vclock_ns; t0_ns = 0;
         fprintf(stderr, "[time] host clock from field %lld\n", until);
     }
-    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
-    uint64_t n = (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec;
+    uint64_t n = pause_host_ns ? pause_host_ns : host_ns();
     if (!t0_ns) t0_ns = n;
     return n - t0_ns + base;
 }

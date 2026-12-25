@@ -35,8 +35,10 @@ int main(int argc, char **argv) {
     in.img = (const uint8_t *)im; in.img_len = il;
     snprintf(p, sizeof p, "%s/tools/overlay_8C00F400.json", gd);
     char *rj = slurp(p, NULL);
-    if (rj) { uint32_t b; size_t l; uint8_t *o = rc_build_overlay(rj, in.img, il, &b, &l); if (o) { in.ovl = o; in.ovl_len = l; in.ovl_base = b; } }
-    else fprintf(stderr, "note: no overlay recipe at %s\n", p);
+    if (!rj) { fprintf(stderr, "missing analysis overlay recipe at %s\n", p); return 1; }
+    uint32_t b; size_t l; uint8_t *o = rc_build_overlay(rj, in.img, il, &b, &l);
+    if (!o) { fprintf(stderr, "unsupported program or invalid analysis overlay\n"); return 1; }
+    in.ovl = o; in.ovl_len = l; in.ovl_base = b;
     uint32_t *v;
     snprintf(p, sizeof p, "%s/notes/extra_entries.txt", gd); char *t = slurp(p, NULL);
     if (t) { in.nextra = rc_parse_hex_list(t, &v); in.extra = v; }

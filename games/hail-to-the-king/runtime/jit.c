@@ -4,8 +4,9 @@
  * (recomp/recomp.c) translates the player's own 1ST_READ.BIN, read from their
  * disc, to C in memory, and the built-in TinyCC compiles that C into memory;
  * together about two seconds. Nothing is written to disk.
- * DC_GEN_DIR=<folder> compiles the .c files of a folder instead (recomp.py output).
- * DC_GEN_DUMP=<folder> writes the C that was translated (for comparing with recomp.py).
+ * Internal KH_DEVELOPER_TESTS builds only: DC_GEN_DIR compiles an existing .c
+ * folder, and DC_GEN_DUMP writes translated C for comparison. Official builds
+ * ignore these test overrides and always validate the player's executable.
  * Generated code reaches the runtime only through add_runtime_symbols().
  */
 #include "code.h"
@@ -140,12 +141,15 @@ static int compile_text(TCCState *s, const char *prelude, size_t plen, const cha
 
 int sh4_code_load(sh4_code *code, const char *argv0, const uint8_t *img, size_t len) {
     (void)argv0;
+#if defined(KH_DEVELOPER_TESTS)
     if (getenv("DC_GEN_DIR")) return load_dir(code, getenv("DC_GEN_DIR"));
+#endif
     double t0 = now_s();
     rc_input in = {0};
     in.img = img; in.img_len = len;
     uint32_t b; size_t ol; uint8_t *o = rc_build_overlay(overlay_json_text, img, len, &b, &ol);
-    if (o) { in.ovl = o; in.ovl_len = ol; in.ovl_base = b; }
+    if (!o) { fprintf(stderr, "[jit] unsupported program or invalid analysis overlay\n"); return 0; }
+    in.ovl = o; in.ovl_len = ol; in.ovl_base = b;
     uint32_t *v;
     in.nextra = rc_parse_hex_list(extra_entries_text, &v); in.extra = v;
     in.nlive = rc_parse_hex_list(live_literals_text, &v); in.live = v;
@@ -155,8 +159,10 @@ int sh4_code_load(sh4_code *code, const char *argv0, const uint8_t *img, size_t 
     size_t il; int ncases; char *interp = rc_gen_interp(&il, &ncases);
     double t1 = now_s();
     sh4_code_progress = 150;                        /* translating is ~15% of the time, compiling the rest */
+#if defined(KH_DEVELOPER_TESTS)
     const char *dd = getenv("DC_GEN_DUMP");
     if (dd) { for (int i = 0; i < out.nfiles; i++) dump(dd, out.files[i].name, out.files[i].text, out.files[i].len); dump(dd, "interp_ops.c", interp, il); }
+#endif
     /* prelude: sh4ctx.h with funcs.h pasted in */
     const char *fh = NULL; size_t fhl = 0;
     for (int i = 0; i < out.nfiles; i++) if (!strcmp(out.files[i].name, "funcs.h")) { fh = out.files[i].text; fhl = out.files[i].len; }

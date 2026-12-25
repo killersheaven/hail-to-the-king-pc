@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.18.1 - release candidate (unpublished)
+
+- Replace embedded overlay literal rows with a verified offset-only recipe reading the supported player-supplied USA executable. Reject malformed, missing or incompatible recipes; CRC32 is a compatibility check, not authentication.
+- Preserve original disc legal notices, omit uncertain advertisement-derived icon and replacement legal texture from current source and packages.
+- Keep fixed Killers' Heaven attribution on the launcher, visible startup splash and game window; official builds disable internal developer overrides.
+- Reconcile source and package notices, Android versionCode 19, and release documentation. Earlier owner touch and Slot 3 reports do not establish full validation of this candidate.
+
 ## 2026-12-24 - 0.18 release checks
 - Android touch/button controls and Slot 3 save/load reported working by the project owner; exact tested APK revision not recorded.
 - Optional save-anywhere patch now skips on a failed context sector re-read instead of overwriting valid RAM. Synthetic read-failure test, source syntax check and offline touch unit regression passed.
@@ -10,7 +17,7 @@ Version numbers: `0.<build>.<fix>` until the game runs stably on Windows, Linux 
 and is fully polished, which will be 1.0.0. The test builds before the first public release
 were numbered 1–14, so the first release is 0.14.0.
 
-## v0.18.0 — (unreleased)
+## v0.18.0 - prior source-only prerelease
 
 - **Six save slots, now in the launcher**: Options > Game > Save slots switches between 2 (default) and 6.
   Each holds eight saves, so up to 48. It used to need a line in `settings.ini`.
