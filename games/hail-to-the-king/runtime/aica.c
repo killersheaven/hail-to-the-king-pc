@@ -23,7 +23,9 @@
  * (DC_VCLOCK) and the headless build keep the old single-thread stepping.
  */
 #include "arm7.h"
+#include "perf.h"
 #include <pthread.h>
+#include <sched.h>
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
@@ -179,6 +181,17 @@ static int threaded;                 /* set once, before the thread starts; read
 static inline void lk(void)   { if (threaded) pthread_mutex_lock(&lock); }
 static inline void unlk(void) { if (threaded) pthread_mutex_unlock(&lock); }
 
+/* the game's side: a wait here is time the game loses to the sound thread (perf.c notes it) */
+static int game_waiting;             /* atomic: the sound thread lets the game have the lock first */
+static inline void lk_game(void) {
+    if (!threaded || pthread_mutex_trylock(&lock) == 0) return;
+    uint64_t t = perf_now();
+    __atomic_store_n(&game_waiting, 1, __ATOMIC_RELEASE);
+    pthread_mutex_lock(&lock);
+    __atomic_store_n(&game_waiting, 0, __ATOMIC_RELEASE);
+    perf_add(PERF_SOUND, t);
+}
+
 /* ---------------- SH-4 side ---------------- */
 uint32_t aica_read(uint32_t a, int size) {
     uint32_t v = 0;
@@ -190,7 +203,7 @@ uint32_t aica_read(uint32_t a, int size) {
         return (a & 0xF) == 0 ? t >> 16 : (a & 0xF) == 4 ? t & 0xFFFF : 0;
     }
     if (a < 0x00708000u) {
-        lk(); v = reg_read(a); unlk();
+        lk_game(); v = reg_read(a); unlk();
         if (size == 1 && (a & 1)) v >>= 8;
         tr("sh-rd", a & 0x7FFF, v);
     }
@@ -198,7 +211,7 @@ uint32_t aica_read(uint32_t a, int size) {
 }
 void aica_write(uint32_t a, uint32_t v, int size) {
     if (a >= 0x00800000u) { memcpy(aram + (a & 0x1FFFFFu), &v, size); return; }
-    if (a < 0x00708000u) { tr("sh-wr", a & 0x7FFF, v); lk(); reg_write(a, v, size, a); unlk(); }
+    if (a < 0x00708000u) { tr("sh-wr", a & 0x7FFF, v); lk_game(); reg_write(a, v, size, a); unlk(); }
 }
 
 /* ---------------- ARM7 side ----------------
@@ -259,6 +272,9 @@ static int modal_paused;       /* atomic; worker checks under the per-sample loc
 static unsigned modal_epoch;  /* atomic; reset worker host-time accumulator on resume */
 static void run_samples(uint64_t n, unsigned epoch) {
     for (uint64_t i = 0; i < n; i++) {
+        /* a mutex isn't fair: without this the loop took it straight back, and the game could wait
+         * for a whole batch (tens of ms) instead of one sample */
+        if (threaded) for (int k = 0; k < 2000 && __atomic_load_n(&game_waiting, __ATOMIC_ACQUIRE); k++) sched_yield();
         lk();
         if (__atomic_load_n(&modal_paused, __ATOMIC_ACQUIRE) || epoch != __atomic_load_n(&modal_epoch, __ATOMIC_ACQUIRE)) { unlk(); break; }
         tick_sample();

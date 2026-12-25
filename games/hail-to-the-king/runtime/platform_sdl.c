@@ -22,6 +22,7 @@
 #include "overlay_chord.h"
 #include "respawn.h"
 #include "saveany.h"
+#include "perf.h"
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -144,6 +145,7 @@ void platform_prepare(int *argc, char ***argv) {
     const char *home = SDL_AndroidGetExternalStoragePath();
     if (home) { mkdir(home, 0755); if (chdir(home) != 0) home = NULL; }
     freopen("log.txt", "w", stderr); setvbuf(stderr, NULL, _IOLBF, 0);
+    perf_use_fast_cores();
     for (int i = 0; android_assets[i]; i++) copy_asset(android_assets[i]);
     static char cue[1024];
     if (!find_cue(".", cue, sizeof cue) && !find_cue("disc", cue, sizeof cue) && !find_shared_cue(cue, sizeof cue)) {
@@ -448,7 +450,7 @@ static void show_setting(const char *msg) {
     fprintf(stderr, "[sdl] %s\n", msg);
 }
 void platform_notice(const char *msg) { show_setting(msg); }
-static void on_render(const pvr_frame *f) { render_gl_frame(f); have_frame = 1; }
+static void on_render(const pvr_frame *f) { uint64_t t = perf_now(); render_gl_frame(f); perf_add(PERF_DRAW, t); have_frame = 1; }
 
 int platform_init(int argc, char **argv) {
     SDL_SetMainReady();
@@ -804,6 +806,7 @@ static void in_game_menu(void) {
     touch_modal_clear();draw_resumed_frame();
     overlay_resume_block=overlay_filter_motion=1;
     hw_host_pause(0);aica_modal_pause(0);
+    perf_pause();
     if(audio)SDL_PauseAudioDevice(audio,0);
 }
 
@@ -894,6 +897,7 @@ void platform_vblank(void) {
                 show_setting(m);
             }
         }
+        uint64_t show_t = perf_now();
         render_gl_present(w, h);
         {   int ow, oh, dirty; touch_set_size(w, h);
             const uint8_t *ov = touch_image(&ow, &oh, &dirty);
@@ -911,6 +915,8 @@ void platform_vblank(void) {
                     free(buf); }
             } }
         SDL_GL_SwapWindow(win);
+        perf_add(PERF_SHOW, show_t);
+        {   int fw, fh; render_gl_read(NULL, &fw, &fh); perf_shown(fw, fh); }
         have_frame = 0; presented_once = 1;
     }
 }

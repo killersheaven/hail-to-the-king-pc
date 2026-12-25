@@ -13,6 +13,7 @@
  */
 #include "pvr.h"
 #include "render_gl.h"
+#include "perf.h"
 #include <GLES3/gl3.h>
 #include <stddef.h>
 #include <math.h>
@@ -498,6 +499,7 @@ static GLuint get_texture(uint32_t tcw, uint32_t tsp, int ui, uint32_t stride_re
     e->uploaded_ui = (uint8_t)want_ui;
     e->key_tcw = tcw; e->key_tsp = key_tsp; e->pal_key = palkey; e->gen_sum = gs; e->last_used = frame_no; e->a0 = a0; e->a1 = a1;
 
+    uint64_t tex_t = perf_now();
     addr = decode_tex(tcw, tsp, stride_reg);
     p_glBindTexture(GL_TEXTURE_2D, e->tex);
     p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
@@ -506,6 +508,7 @@ static GLuint get_texture(uint32_t tcw, uint32_t tsp, int ui, uint32_t stride_re
     last_upload_legal = last_upload_legal_footer = 0;
     if (texpack_upload(tbuf, w, h, e->updates, want_ui)) e->hd = (uint8_t)last_upload_hd;
     else p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, tbuf);
+    perf_add(PERF_TEXTURE, tex_t); perf_textures++;
     e->legal = (uint8_t)last_upload_legal;
     e->legal_footer = (uint8_t)last_upload_legal_footer;
     {extern uint64_t yuv_frames; last_tex_legal_footer=e->legal_footer&&yuv_frames==0;}
@@ -828,7 +831,12 @@ void render_gl_frame(const pvr_frame *f) {
             if ((long)sel[i].param == skip) continue;
             if ((int32_t)sel[i].param != last_param) { set_state(&f->params[sel[i].param], list, pui[sel[i].param]); last_param = (int32_t)sel[i].param; }
             p_glUniform4f(u_uvc, sel[i].uvc[0], sel[i].uvc[1], sel[i].uvc[2], sel[i].uvc[3]);
-            p_glDrawArrays(GL_TRIANGLES, sel[i].first, sel[i].count);
+            /* neighbouring strips with the same settings go in one draw: same triangles, same order */
+            uint32_t first = sel[i].first, count = sel[i].count;
+            while (i + 1 < ns && sel[i + 1].param == sel[i].param && sel[i + 1].first == first + count &&
+                   !memcmp(sel[i + 1].uvc, sel[i].uvc, sizeof sel[i].uvc)) count += sel[++i].count;
+            p_glDrawArrays(GL_TRIANGLES, first, count);
+            perf_draws++;
             if(last_tex_legal_footer&&cur_fbo==(GLint)fbo)legal_footer_frame=1;
         }
         free(sel);

@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include "pvr.h"
 #include "platform.h"
+#include "perf.h"
 uint32_t aica_read(uint32_t a, int size);
 void aica_write(uint32_t a, uint32_t v, int size);
 void sq_store(uint32_t a, uint32_t v, int size);
@@ -155,7 +156,7 @@ static void hw_status(uint64_t field) {
 }
 static void holly_update_events(void) {
     uint64_t f = now_ns() / FIELD_NS;
-    if (f != last_field) { last_field = f; istnrm |= (1u << 3) | (1u << 4); apply_cheats();
+    if (f != last_field) { if (last_field && f > last_field + 1) perf_missed(f - last_field - 1); last_field = f; istnrm |= (1u << 3) | (1u << 4); apply_cheats();
         { static long ef = -2; if (ef == -2) ef = getenv("DC_EXIT_FIELD") ? atol(getenv("DC_EXIT_FIELD")) : -1;   /* test: stop at a field, dumping RAM */
           if (ef >= 0 && (long)f >= ef) { if (getenv("DC_DUMPRAM")) { FILE *d = fopen(getenv("DC_DUMPRAM"), "wb"); if (d) { fwrite(dc_ram, 1, 16 << 20, d); fclose(d); } }
                                          fprintf(stderr, "[exit] field %llu\n", (unsigned long long)f); fflush(stderr); _exit(0); } }
