@@ -225,15 +225,35 @@ if ($Android) {
     & (Join-Path $bt 'zipalign.exe') -f -p 4 $raw $aligned
     if ($LASTEXITCODE -ne 0) { throw 'zipalign failed.' }
     $ks = Join-Path $Tools 'android-signing.keystore'     # your own signing key, made once and kept for updates
-    if (-not (Test-Path $ks)) {
-        & keytool -genkeypair -keystore $ks -alias httk -keyalg RSA -keysize 2048 -validity 10000 `
-            -storepass hailtotheking -keypass hailtotheking -dname 'CN=Hail to the King PC build'
-        if ($LASTEXITCODE -ne 0) { throw 'keytool failed.' }
+    # Its password is never in this script: it comes from HTTK_ANDROID_STOREPASS or from a file in your user folder.
+    $passFile = if ($env:HTTK_ANDROID_PASSFILE) { $env:HTTK_ANDROID_PASSFILE } else { Join-Path $HOME '.killersheaven-signing\hail-to-the-king-password.txt' }
+    $passGiven = -not [string]::IsNullOrEmpty($env:HTTK_ANDROID_STOREPASS)
+    if (-not $passGiven) {
+        if (-not (Test-Path $passFile)) {
+            if (Test-Path $ks) {
+                throw "Set HTTK_ANDROID_STOREPASS to the password of $ks, or put it in $passFile. A key made by an earlier version of this script has the password written in that version."
+            }
+            New-Item -ItemType Directory -Force -Path (Split-Path $passFile) | Out-Null
+            $bytes = New-Object byte[] 16
+            [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+            [IO.File]::WriteAllText($passFile, -join ($bytes | ForEach-Object { $_.ToString('x2') }))
+            Write-Host "Made a password for your signing key: $passFile  (keep a copy, updates need it)"
+        }
+        $env:HTTK_ANDROID_STOREPASS = ([IO.File]::ReadAllText($passFile)).Trim()
     }
-    New-Item -ItemType Directory -Force -Path $Out | Out-Null
-    $apk = Join-Path $Out $(if ($SelfBuilding) { 'hail-to-the-king-oneclick.apk' } else { 'hail-to-the-king.apk' })
-    & (Join-Path $bt 'apksigner.bat') sign --ks $ks --ks-pass pass:hailtotheking --key-pass pass:hailtotheking --out $apk $aligned
-    if ($LASTEXITCODE -ne 0) { throw 'apksigner failed.' }
+    try {
+        if (-not (Test-Path $ks)) {
+            & keytool -genkeypair -keystore $ks -alias httk -keyalg RSA -keysize 2048 -validity 10000 `
+                -storepass:env HTTK_ANDROID_STOREPASS -keypass:env HTTK_ANDROID_STOREPASS -dname 'CN=Hail to the King PC build'
+            if ($LASTEXITCODE -ne 0) { throw 'keytool failed.' }
+        }
+        New-Item -ItemType Directory -Force -Path $Out | Out-Null
+        $apk = Join-Path $Out $(if ($SelfBuilding) { 'hail-to-the-king-oneclick.apk' } else { 'hail-to-the-king.apk' })
+        & (Join-Path $bt 'apksigner.bat') sign --ks $ks --ks-pass env:HTTK_ANDROID_STOREPASS --key-pass env:HTTK_ANDROID_STOREPASS --out $apk $aligned
+        if ($LASTEXITCODE -ne 0) { throw 'apksigner failed.' }
+    } finally {
+        if (-not $passGiven) { Remove-Item Env:HTTK_ANDROID_STOREPASS -ErrorAction SilentlyContinue }
+    }
     Copy-Item (Join-Path $Game 'dist\README-android.txt') $Out -Force
     Write-Host ""
     Write-Host "Done. Your app is $apk - see README-android.txt in that folder to install it." -ForegroundColor Green
