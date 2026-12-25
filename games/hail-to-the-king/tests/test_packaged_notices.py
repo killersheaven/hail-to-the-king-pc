@@ -29,9 +29,18 @@ with tempfile.TemporaryDirectory(prefix="httk-notices-") as tmp:
         for name in ("LICENSE.txt", "LICENSE-TinyCC.txt", "TinyCC-UPSTREAM.txt",
                      "THIRD_PARTY.md", "REBUILD-AND-NOTICES.md"):
             assert f"assets/licenses/{name}" in archive.namelist()
+    # a file that holds a user folder path stops the packaging
+    lib = tmp / "libmain.so"
+    for text in (r"C:\Users\someone\src\main.c", "C:/Users/someone/src/main.c", "/home/someone/src/main.c",
+                 "/Users/someone/src/main.c", str(Path.home() / "main.c")):
+        for data in (text.encode(), text.encode("utf-16-le")):
+            lib.write_bytes(b"\x7fELF\0\0" + data + b"\0")
+            run = subprocess.run([sys.executable, str(GAME / "tools/apk_add.py"), str(base), str(output),
+                                  f"lib/arm64-v8a/libmain.so={lib}"], capture_output=True, text=True)
+            assert run.returncode and "libmain.so" in run.stderr and not output.exists(), text
 for name in ("README.txt", "README-oneclick.txt"):
     text = (GAME / "dist" / name).read_text(encoding="utf-8")
     for group in ("common", "windows"):
         for notice in (LICENSES / group).glob("*.txt"):
             assert notice.read_text(encoding="utf-8") in text, (name, notice)
-print("PASS: unsigned APK notice contents and both Windows README appendices")
+print("PASS: build path check, unsigned APK notice contents and both Windows README appendices")
