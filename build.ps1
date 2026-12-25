@@ -177,7 +177,7 @@ if ($Android) {
     Reset-IfMoved (Join-Path $adir "native-$ndkVer")
     & $cmake -S (Join-Path $Game 'android') -B (Join-Path $adir "native-$ndkVer") -G Ninja "-DCMAKE_MAKE_PROGRAM=$(& $fw $ninja)" `
         "-DCMAKE_TOOLCHAIN_FILE=$(& $fw (Join-Path $ndk 'build\cmake\android.toolchain.cmake'))" -DANDROID_ABI=arm64-v8a `
-        -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release "-DSDL_SRC=$(& $fw $dirs['sdl2-src'])" "-DKH_DEVELOPER_TESTS=OFF -DJIT=$jit"
+        -DANDROID_PLATFORM=android-24 -DCMAKE_BUILD_TYPE=Release "-DSDL_SRC=$(& $fw $dirs['sdl2-src'])" -DKH_DEVELOPER_TESTS=OFF "-DJIT=$jit"
     if ($LASTEXITCODE -ne 0) { throw 'CMake configuration (Android) failed.' }
     & $ninja -C (Join-Path $adir "native-$ndkVer")
     if ($LASTEXITCODE -ne 0) { throw 'Compiling (Android) failed.' }
@@ -267,7 +267,7 @@ $bdir = Join-Path $Game $(if ($OneClick) { 'build\win-oneclick' } else { 'build\
 Reset-IfMoved $bdir
 $cc = (Join-Path $llvm 'bin\x86_64-w64-mingw32-clang.exe') -replace '\\', '/'
 & $cmake -S $Game -B $bdir -G Ninja "-DCMAKE_MAKE_PROGRAM=$($ninja -replace '\\','/')" "-DCMAKE_C_COMPILER=$cc" `
-    -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sdl "-DKH_DEVELOPER_TESTS=OFF -DJIT=$(if ($OneClick) { 'ON' } else { 'OFF' })" "-DEXT_INC=$(($sdl + '\include') -replace '\\','/')" `
+    -DCMAKE_BUILD_TYPE=Release -DPLATFORM=sdl -DKH_DEVELOPER_TESTS=OFF "-DJIT=$(if ($OneClick) { 'ON' } else { 'OFF' })" "-DEXT_INC=$(($sdl + '\include') -replace '\\','/')" `
     "-DSDL2_LIB=$(($sdl + '\lib\libSDL2.dll.a') -replace '\\','/')" -DCMAKE_EXE_LINKER_FLAGS=-static
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
 & $ninja -C $bdir
