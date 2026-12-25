@@ -908,8 +908,6 @@ POSSIBILITY OF SUCH DAMAGE.
  * software is freely granted, provided that this notice
  * is preserved.
  * ====================================================
- */
-
 
 
 --- common/STB-MIT-NOTICES.txt ---
