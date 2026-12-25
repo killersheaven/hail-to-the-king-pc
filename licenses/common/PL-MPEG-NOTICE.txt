@@ -1,18 +1,24 @@
-PL_MPEG is authored by Dominic Szablewski (https://phoboslab.org); vendored header identifies SPDX-License-Identifier: MIT. Exact upstream header: https://github.com/phoboslab/pl_mpeg/blob/master/pl_mpeg.h (Git blob b42f53f89f868a697435ab1e15742f370819ffbc). The full MIT permission terms follow. The exact full upstream copyright notice/year was not found in the matching header or upstream LICENSE files; no guessed notice is substituted. Preserve author attribution and verify the complete exact notice before further publication.
+PL_MPEG by Dominic Szablewski, https://github.com/phoboslab/pl_mpeg
+The header vendored here (Git blob b42f53f89f868a697435ab1e15742f370819ffbc) carries only "SPDX-License-Identifier: MIT".
+The author's full notice below is verbatim from the same file up to upstream commit 3198122; commit
+16a6a11fa1e00a411e751196ad2f6cf79be06364 (2024-10-11) replaced it with the SPDX line.
 
-MIT permission terms (SPDX template body, no invented copyright year):
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
-associated documentation files (the "Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
-following conditions:
+-- LICENSE: The MIT License(MIT)
 
-The above copyright notice and this permission notice shall be included in all copies or substantial
-portions of the Software.
+Copyright(c) 2019 Dominic Szablewski
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
-LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
-EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
-USE OR OTHER DEALINGS IN THE SOFTWARE.
-
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files(the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and / or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions :
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -9,6 +9,7 @@
 | DejaVu Sans Bold (letters in the button-prompt icons, `tools/fontpack/prompticons.py`) | rendered into `textures/prompts/*/icons.png` | Bitstream Vera / DejaVu font license |
 | DejaVu Sans, DejaVu Sans Bold (text on the Killers' Heaven splash, `tools/make_splash.py`) | rendered into `runtime/splash_png.h` | Bitstream Vera / DejaVu font license |
 | TinyCC (Fabrice Bellard and contributors), the one-click build's built-in compiler | `games/hail-to-the-king/third_party/tinycc/` (upstream commit in `UPSTREAM.txt`) | LGPL 2.1 or later (`third_party/tinycc/COPYING`) |
+| yuv2rgb (Adrien Descamps), hidapi (Signal 11 Software), fdlibm (Sun Microsystems) | inside SDL2.dll / libSDL2.so | BSD 3-clause, BSD, Sun notice (`licenses/common/SDL2-2.30.9-bundled-notices.txt`) |
 | Khronos EGL / OpenGL ES headers | `games/hail-to-the-king/third_party/khronos/` | Apache 2.0 / MIT (see file headers) |
 
 Historical releases included an advertisement-derived icon and a redrawn legal texture.
