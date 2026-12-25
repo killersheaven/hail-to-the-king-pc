@@ -20,3 +20,6 @@ with LLVM exception and others), CMake (BSD 3-clause), Ninja (Apache 2.0), Pytho
 SDL2.dll is copied next to the game on Windows. Android packages libSDL2.so. See [REBUILD-AND-NOTICES.md](REBUILD-AND-NOTICES.md) for the disc-free corresponding-source and relinking instructions, TinyCC LGPL notice, and outstanding redistribution verification.
 
 Cheat addresses come from the published Dreamcast CodeBreaker codes for the game.
+
+## Packaged distribution notices
+See [licenses/AUDIT.md](licenses/AUDIT.md) for the Windows/Android component inventory, provenance, missing notices corrected by this change and remaining exact upstream verification. Windows README.txt contains the notice appendix; Android packages include assets/licenses/ before signing.

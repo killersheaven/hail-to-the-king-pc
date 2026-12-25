@@ -3,10 +3,43 @@
 usage: apk_add.py <in.apk> <out.apk> <path in apk>=<file> ...
 Code (classes.dex) and native libraries go in compressed; the app sets extractNativeLibs."""
 import shutil, sys, zipfile
+from pathlib import Path
 src, dst = sys.argv[1], sys.argv[2]
 shutil.copyfile(src, dst)
 with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as z:
     for spec in sys.argv[3:]:
         name, path = spec.split("=", 1)
+        z.write(path, name)
+        print("added", name)
+
+    # The packaged license bundle is copied before zipalign/signing; no signing
+    # settings or keys are read. Keep notices in a distinct, predictable folder.
+    root = Path(__file__).resolve().parents[3]
+    licenses = root / "licenses"
+    required_dirs = ("common", "android")
+    for group in required_dirs:
+        files = sorted((licenses / group).glob("*.txt"))
+        if not files:
+            raise RuntimeError(f"Required license directory missing: {group}")
+        for path in files:
+            name = f"assets/licenses/{group}/{path.name}"
+            if name in z.namelist():
+                raise RuntimeError(f"Duplicate notice: {name}")
+            z.write(path, name)
+            print("added", name)
+
+    # Include exact source notices and relinking guide even on builders which
+    # did not stage these in the original aapt2 asset directory.
+    extra = {
+        "LICENSE.txt": root / "LICENSE",
+        "LICENSE-TinyCC.txt": root / "games/hail-to-the-king/third_party/tinycc/COPYING",
+        "TinyCC-UPSTREAM.txt": root / "games/hail-to-the-king/third_party/tinycc/UPSTREAM.txt",
+        "THIRD_PARTY.md": root / "THIRD_PARTY.md",
+        "REBUILD-AND-NOTICES.md": root / "REBUILD-AND-NOTICES.md",
+    }
+    for leaf, path in extra.items():
+        name = f"assets/licenses/{leaf}"
+        if name in z.namelist():
+            raise RuntimeError(f"Duplicate notice: {name}")
         z.write(path, name)
         print("added", name)
