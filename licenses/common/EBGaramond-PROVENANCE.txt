@@ -1,0 +1,8 @@
+EB Garamond variable, original licensed font used for the project's prior red legal credit.
+Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12).
+SIL Open Font License 1.1, full license in EBGaramond-OFL.txt.
+Font SHA256 ef9512f92f6d579e5dc75af59a5a4b1b8b47d2eda89e00b954d44520e5369027.
+Font metadata: family EB Garamond, variable Weight 400-800. The local previously used
+font's accompanying OFL is text-identical to the included license. Its unchanged bytes
+are retained for reproducible original title-icon and text-only legal-credit generation.
+No game art, original legal texture or official title logo is input to either generator.
