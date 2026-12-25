@@ -231,7 +231,7 @@ void pvr_ta_write(const uint8_t *src, uint32_t len) {
 
 void pvr_ta_list_init(void) {
     pvr_ta_init++;
-    uint32_t base = hw_reg(0x005F8124u);     /* TA_ISP_BASE */
+    uint32_t base = hw_reg(0x005F8128u);     /* TA_ISP_BASE (0x005F8124 is TA_OL_BASE), what PARAM_BASE names at the render */
     cur = frame_for(base, 1);
     frame_reset(cur);
     { static uint32_t seq; cur->seq = ++seq; }
@@ -292,8 +292,9 @@ void pvr_start_render(void) {
     uint32_t base = hw_reg(0x005F8020u);     /* PARAM_BASE */
     pvr_frame *f = frame_for(base, 0);
     /* a match with an old, stale list (e.g. the legal screen's, built in the same
-     * 1 MB block long ago) would flash that picture: only the newest two count */
-    if (f && cur && f != cur && f->seq + 1 < cur->seq) { static int n; if (n++ < 5) fprintf(stderr, "[pvr] ignored stale list #%u (newest #%u) at render %llu\n", f->seq, cur->seq, (unsigned long long)pvr_render_count); f = NULL; }
+     * 1 MB block long ago) would flash that picture. The game starts two lists per
+     * frame, so the frame before the one being built is up to three lists back. */
+    if (f && cur && f != cur && f->seq + 3 < cur->seq) { static int n; if (n++ < 5) fprintf(stderr, "[pvr] ignored stale list #%u (newest #%u) at render %llu\n", f->seq, cur->seq, (unsigned long long)pvr_render_count); f = NULL; }
     static int dbg; if (dbg < 4) { dbg++; fprintf(stderr, "[pvr] STARTRENDER PARAM_BASE %08X REGION_BASE %08X FB_W_SOF1 %08X; TA base was %06X -> %s\n",
         base, hw_reg(0x005F802Cu), hw_reg(0x005F8060u), cur ? cur->param_base : 0, f ? "match" : "no list"); }
     if (!f) f = cur;                         /* fall back to the most recent TA list */
