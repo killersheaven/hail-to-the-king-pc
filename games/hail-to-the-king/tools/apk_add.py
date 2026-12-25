@@ -2,11 +2,16 @@
 """Adds files to an APK made by aapt2 (which only holds the manifest, resources and assets).
 usage: apk_add.py <in.apk> <out.apk> <path in apk>=<file> ...
 Code (classes.dex) and native libraries go in compressed; the app sets extractNativeLibs."""
-import re, shutil, sys, zipfile
+import re, sys, zipfile
 from pathlib import Path
 src, dst = sys.argv[1], sys.argv[2]
-shutil.copyfile(src, dst)
-with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as z:
+# aapt2 on Windows writes asset names with backslashes, which Android can't open: copy the
+# entries under names with forward slashes, each with its own compression kept.
+with zipfile.ZipFile(src) as old, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
+    for entry in old.infolist():
+        fixed = zipfile.ZipInfo(entry.orig_filename.replace("\\", "/"), entry.date_time)
+        fixed.compress_type, fixed.external_attr = entry.compress_type, entry.external_attr
+        z.writestr(fixed, old.read(entry))
     for spec in sys.argv[3:]:
         name, path = spec.split("=", 1)
         z.write(path, name)

@@ -16,12 +16,16 @@ with tempfile.TemporaryDirectory(prefix="httk-notices-") as tmp:
     with zipfile.ZipFile(base, "w") as archive:
         archive.writestr("AndroidManifest.xml", "synthetic")
         archive.writestr("assets/existing.txt", "keep")
+        # aapt2 on Windows writes asset names with backslashes
+        windows = zipfile.ZipInfo("assets/x"); windows.filename = "assets/textures\\prompts\\icons.png"
+        archive.writestr(windows, "icons")
     subprocess.run([sys.executable, str(GAME / "tools/apk_add.py"), str(base),
                     str(output), f"classes.dex={payload}"], check=True)
     with zipfile.ZipFile(output) as archive:
         assert archive.testzip() is None
         assert len(archive.namelist()) == len(set(archive.namelist()))
         assert archive.read("assets/existing.txt") == b"keep"
+        assert archive.read("assets/textures/prompts/icons.png") == b"icons"
         assert archive.read("classes.dex") == payload.read_bytes()
         for group in ("common", "android"):
             for notice in (LICENSES / group).glob("*.txt"):
