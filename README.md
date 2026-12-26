@@ -7,7 +7,7 @@ a reimplementation of the Dreamcast's graphics, sound and controller hardware.
 **No game data is included.** You build the game on your own computer from your own disc image,
 and it reads everything (models, sound, movies) from that disc while it runs.
 
-**Private development preview: 0.18.1-v2-reset-review.** This is an experimental update, not a stable or public v2 release. Earlier Windows and Linux builds were exercised and the one-click in-game overlay was confirmed on Retroid Nova. The full settings menu received positive feedback, but individual in-game setting effects and Reset Game still need gameplay validation.
+**Private release candidate: 0.18.2-rc1.** This candidate is not a public release until explicitly approved. The restored HD legal layout is generated from licensed type at runtime, with the original disc as input. The exact original title/menu picture is enhanced at runtime from that disc; no old game-art PNG is distributed. Earlier Windows and Linux builds were exercised and the one-click in-game overlay was confirmed on Retroid Nova. The full settings menu received positive feedback, but individual in-game setting effects and Reset Game still need gameplay validation.
 
 Official builds must leave `KH_DEVELOPER_TESTS=OFF` (the CMake default). Internal no-window tests may use `DC_HIDDEN`; only a separately compiled developer test build can suppress the splash in that genuinely hidden mode or use internal code generation overrides. These are not player options. The supported USA executable size and CRC32 are checked as a compatibility gate, not an authenticity guarantee. Keep the reviewed offset-only recipe pinned when building.
 
@@ -18,7 +18,7 @@ Use your own USA Dreamcast disc in Redump-style CUE/BIN format. Keep the track f
 | Platform | Build | Start |
 |---|---|---|
 | Windows | Run `build.bat` and select the CUE | Open `pc-build/launcher.bat` |
-| Linux | Run `./build.sh "/path/to/game.cue"` | Open `pc-build-linux/launcher.sh` |
+| Linux | Run `./build-linux-oneclick.sh` (disc-free), or `./build.sh "/path/to/game.cue"` (AOT) | Open `oneclick-build-linux/run.sh` or `pc-build-linux/launcher.sh` |
 | Android ARM64 | Run `build-android.bat` on Windows | Install `android-build/hail-to-the-king.apk` and follow the [disc setup guide](games/hail-to-the-king/dist/README-android.txt) |
 
 ### Android one-click review

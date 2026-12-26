@@ -258,6 +258,7 @@ void render_gl_set_options(int sharp, int hd, int prompts) { opt_sharp = sharp; 
 static uint32_t font_tex_addr = ~0u;      /* texture memory address of the font/button sheet, once seen */
 static int last_upload_hd, last_upload_legal;
 #include "legal_credit.h"
+#include "title_art.h"
 static int last_upload_legal_footer, last_tex_legal_footer, legal_footer_frame;
 void render_gl_set_ui_mode(int m) { ui_mode = m; }
 static int ui_factor(void) {               /* menu/HUD art upscale factor for the current render size */
@@ -321,15 +322,24 @@ static int texpack_upload(uint32_t *px, uint32_t w, uint32_t h, uint32_t updates
     char path[1024];
     int is_font = hs == FONT_SHEET_HASH && w == 256 && h == 256;
     last_upload_legal = legal_credit_exact(w,h,hs);
-    /* Fixed credit from independent text-only alpha. Never load the former
-     * replacement artwork or redraw original rights text. At runtime verify
-     * the complete candidate strip of the exact disc texture is blank. */
+    /* Restore the earlier rights-screen typesetting from text-only masks.
+     * Never load the former disc-derived replacement image. With HD off,
+     * retain the original notice and independently drawn permanent credit. */
     if (last_upload_legal) {
         extern uint64_t yuv_frames;
         if(yuv_frames>0) { /* same stale post-movie legal-frame suppression on fresh upload */
             const uint32_t black=0xff000000u;
             p_glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,1,1,0,GL_RGBA,GL_UNSIGNED_BYTE,&black);
             return 1;
+        }
+        if (opt_hd) {
+            uint32_t *redrawn=legal_redraw_build(px,w,h,hs);
+            if(redrawn){
+                p_glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w*4,h*4,0,GL_RGBA,GL_UNSIGNED_BYTE,redrawn);
+                free(redrawn); last_upload_hd=1;
+                static int logged_redraw; if(!logged_redraw++) fprintf(stderr,"[credit] HD rights notice and credit drawn from licensed text masks\n");
+                return 1;
+            }
         }
         int shift=-1;
         uint32_t *credited=legal_credit_build(px,w,h,&shift);
@@ -358,6 +368,25 @@ static int texpack_upload(uint32_t *px, uint32_t w, uint32_t h, uint32_t updates
             p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, rw, rh, 0, GL_RGBA, GL_UNSIGNED_BYTE, img);
             stbi_image_free(img); texpack_loaded++; last_upload_hd = rw > (int)w;
             static int logged; if (logged++ < 20) fprintf(stderr, "[texpack] replaced %s with %dx%d\n", name, rw, rh);
+            return 1;
+        }
+    }
+    /* The original title illustration and its logos are read from the user's
+     * disc and enhanced only on the exact static title texture. Room and movie
+     * pictures retain the prior path. Do not distribute a replacement PNG. */
+    int title_f=title_art_factor(w,h,hs,opt_hd,want_ui,updates,rt_h,
+#ifdef __ANDROID__
+        1
+#else
+        0
+#endif
+    );
+    if(title_f){
+        uint32_t *up=upscale_rgba(px,(int)w,(int)h,title_f);
+        if(up){
+            p_glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w*title_f,h*title_f,0,GL_RGBA,GL_UNSIGNED_BYTE,up);
+            free(up);last_upload_hd=1;
+            static int logged_title;if(!logged_title++)fprintf(stderr,"[title] owner-disc title art enhanced %dx\n",title_f);
             return 1;
         }
     }

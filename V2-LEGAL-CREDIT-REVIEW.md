@@ -1,4 +1,6 @@
-# Fixed legal-screen credit
+# Fixed legal-screen credit (historical 0.18.1 review)
+
+For 0.18.2-rc1, the earlier HD rights layout is restored from text-only masks when HD art is enabled; the fixed-credit path described below still applies when HD art is disabled or redraw cannot be used.
 
 The legal notice still comes from the player's disc. The prior shipped texture is intentionally not used or distributed. The red line is independently generated from the licensed EB Garamond font, using calibrated prior glyph coordinates, 41px weight 560 at 4x, color RGB 200/24/20, exact source-space bounds x207-1072/y811-847 at 4x. Its visible red glyphs match the earlier line in numeric comparison, not the full original legal screen.
 

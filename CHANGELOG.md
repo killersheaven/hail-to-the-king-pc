@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.18.2-rc1 — private release candidate (2026-12-26)
+
+- Based on the tested Windows runtime checkpoint with frame selection, sound thread fairness, Android batching, speed diagnostics and EGL-surface pacing corrections. Final gameplay and device checks remain required.
+- Restore the earlier redrawn legal notice layout using independent EB Garamond text glyph masks on the exact recognized disc texture, not a shipped game-art image. Retain the original notice with permanent credit when HD is off. The static USA title-screen artwork is enhanced from the disc using the existing edge-directed upscaler (2x, or 4x at higher desktop render size); no pre-rendered game-art replacement is shipped. Credit: RECOMPILED BY KILLERS' HEAVEN, 2026.
+- Keep the runtime HD font, Stay Dead, cheats, render resolution and overlay behavior. Add a disc-free Linux one-click build/package script, fresh offline Windows and Android build directories, and matching third-party notices and source/relink guide.
+- VersionCode 20 for Android upgrade compatibility with the established signer. Candidate only; no publication or tag.
+
+
 ## v0.18.1 - release candidate (unpublished)
 
 - Replace embedded overlay literal rows with a verified offset-only recipe reading the supported player-supplied USA executable. Reject malformed, missing or incompatible recipes; CRC32 is a compatibility check, not authentication.

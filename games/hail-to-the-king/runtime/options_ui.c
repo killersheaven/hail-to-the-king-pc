@@ -674,7 +674,7 @@ static const khl_extra extras[] = {
 };
 
 #ifndef HTTK_VERSION
-#define HTTK_VERSION "0.18.1-v2-reset-review"
+#define HTTK_VERSION "0.18.2-rc1"
 #endif
 static const char *about_text =
     "Evil Dead: Hail to the King (Dreamcast, 2000) by Heavy Iron Studios and THQ, "

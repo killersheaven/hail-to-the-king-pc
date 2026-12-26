@@ -10,7 +10,7 @@
 # -OneClick (build-oneclick.bat) does the same for Windows: a small program that holds no game
 # code and prepares the game from the player's disc each time it starts, in the oneclick-build folder.
 # Nothing from the game is downloaded or included in this project.
-param([string]$Cue, [switch]$Android, [switch]$SelfBuilding, [switch]$OneClick)
+param([string]$Cue, [switch]$Android, [switch]$SelfBuilding, [switch]$OneClick, [string]$OutputDir, [string]$BuildDir, [string]$AndroidSdkRoot, [switch]$Offline)
 if ($SelfBuilding) { $Android = $true }
 if ($Android) { $OneClick = $false }
 $NoDisc = $SelfBuilding -or $OneClick
@@ -21,7 +21,9 @@ $ProgressPreference = 'SilentlyContinue'          # makes Invoke-WebRequest much
 $Root  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Game  = Join-Path $Root 'games\hail-to-the-king'
 $Tools = Join-Path $Root '.tools'
-$Out   = Join-Path $Root $(if ($Android) { 'android-build' } elseif ($OneClick) { 'oneclick-build' } else { 'pc-build' })
+$Out   = if ($OutputDir) { [IO.Path]::GetFullPath($OutputDir) } else { Join-Path $Root $(if ($Android) { 'android-build' } elseif ($OneClick) { 'oneclick-build' } else { 'pc-build' }) }
+if ($OutputDir -and (Test-Path -LiteralPath $Out)) { throw 'Explicit output directory must not already exist.' }
+if ($BuildDir -and (Test-Path -LiteralPath $BuildDir)) { throw 'Explicit build directory must not already exist.' }
 New-Item -ItemType Directory -Force -Path $Tools | Out-Null
 
 # ---------- 0. keep this folder up to date (only where it's switched on) ----------
@@ -34,7 +36,7 @@ New-Item -ItemType Directory -Force -Path $Tools | Out-Null
 $SyncFlag = Join-Path $Root '.sync-from-github'
 if ((Test-Path $SyncFlag) -and (Test-Path (Join-Path $Root '.git'))) {
     Write-Host 'This folder is a git checkout, so it is not updated automatically (that would overwrite local work). Use git pull.' -ForegroundColor Yellow
-} elseif ((Test-Path $SyncFlag) -and -not $env:HTTK_SYNCED) {
+} elseif ((Test-Path $SyncFlag) -and -not $env:HTTK_SYNCED -and -not $Offline) {
     Write-Host ""; Write-Host "== 0/5  Updating this folder to the latest code on GitHub" -ForegroundColor Cyan
     $zip = Join-Path $Tools 'main.zip'; $tmp = Join-Path $Tools 'main-src'
     try {
@@ -120,6 +122,7 @@ foreach ($d in $downloads) {
     if (-not $found) {
         Write-Host "Downloading $($d.Name)..."
         $zip = Join-Path $Tools "$($d.Name).zip"
+        if ($Offline) { throw "Offline build: missing cached tool $($d.Name)" }
         Invoke-WebRequest -Uri $d.Url -OutFile $zip -UseBasicParsing
         if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
@@ -142,9 +145,10 @@ if (-not $Android) { $llvm = $dirs['llvm-mingw']; $sdl = Join-Path $dirs['sdl2']
 else {
     # Android SDK pieces through Google's sdkmanager: the platform library, build tools and the NDK
     $env:JAVA_HOME = $dirs['jdk']; $env:PATH = "$($dirs['jdk'])\bin;$env:PATH"
-    $sdk = Join-Path $Tools 'android-sdk'; $ndkVer = '30.0.16248370'
+    $sdk = if ($AndroidSdkRoot) { [IO.Path]::GetFullPath($AndroidSdkRoot) } else { Join-Path $Tools 'android-sdk' }; $ndkVer = '30.0.16248370'
     $ndk = Join-Path $sdk "ndk\$ndkVer"; $bt = Join-Path $sdk 'build-tools\34.0.0'; $ajar = Join-Path $sdk 'platforms\android-34\android.jar'
     if (-not ((Test-Path (Join-Path $ndk 'build\cmake\android.toolchain.cmake')) -and (Test-Path (Join-Path $bt 'aapt2.exe')) -and (Test-Path $ajar))) {
+        if ($Offline) { throw 'Offline build: required pinned Android SDK/NDK not installed.' }
         $sm = Join-Path $dirs['cmdline-tools'] 'bin\sdkmanager.bat'
         Write-Host 'Accepting the Android SDK licences and downloading the NDK (this is the big one)...'
         ("y`n" * 40) | & $sm "--sdk_root=$sdk" --licenses | Out-Null
@@ -171,7 +175,7 @@ if (-not $NoDisc) {
 if ($Android) {
     Step 5 'Compiling for Android and packaging the app (15-30 minutes the first time)'
     $env:PATH = "$(Split-Path $ninja);$env:PATH"
-    $adir = Join-Path $Game $(if ($SelfBuilding) { 'build\android-oneclick' } else { 'build\android' })
+    $adir = if ($BuildDir) { [IO.Path]::GetFullPath($BuildDir) } else { Join-Path $Game $(if ($SelfBuilding) { 'build\android-oneclick' } else { 'build\android' }) }
     $jit = if ($SelfBuilding) { 'ON' } else { 'OFF' }
     $fw = { param($p) $p -replace '\\', '/' }
     Reset-IfMoved (Join-Path $adir "native-$ndkVer")
@@ -263,7 +267,7 @@ if ($Android) {
 # ---------- 5. compile + package ----------
 Step 5 $(if ($OneClick) { 'Compiling (a minute or two)' } else { 'Compiling (10-20 minutes the first time)' })
 $env:PATH = "$llvm\bin;$(Split-Path $ninja);$env:PATH"
-$bdir = Join-Path $Game $(if ($OneClick) { 'build\win-oneclick' } else { 'build\win' })
+$bdir = if ($BuildDir) { [IO.Path]::GetFullPath($BuildDir) } else { Join-Path $Game $(if ($OneClick) { 'build\win-oneclick' } else { 'build\win' }) }
 Reset-IfMoved $bdir
 $cc = (Join-Path $llvm 'bin\x86_64-w64-mingw32-clang.exe') -replace '\\', '/'
 & $cmake -S $Game -B $bdir -G Ninja "-DCMAKE_MAKE_PROGRAM=$($ninja -replace '\\','/')" "-DCMAKE_C_COMPILER=$cc" `
@@ -284,6 +288,10 @@ Copy-Item (Join-Path $Root 'LICENSE') (Join-Path $Out 'LICENSE.txt') -Force
 if ($OneClick) {
     # what a program handed to other people has to carry: the licences of what's inside it
     Copy-Item (Join-Path $Root 'THIRD_PARTY.md') (Join-Path $Out 'THIRD_PARTY.txt') -Force
+    foreach ($doc in @('README.md','REBUILD-AND-NOTICES.md','STB-MIT-NOTICES.txt')) { Copy-Item -LiteralPath (Join-Path $Root $doc) -Destination $Out -Force }
+    Copy-Item -LiteralPath (Join-Path $Game 'third_party\tinycc\UPSTREAM.txt') -Destination (Join-Path $Out 'TinyCC-UPSTREAM.txt') -Force
+    $noticeDir = Join-Path $Out 'licenses'; New-Item -ItemType Directory -Force -Path $noticeDir | Out-Null
+    foreach ($group in @('common','windows')) { Copy-Item -LiteralPath (Join-Path $Root "licenses\$group") -Destination $noticeDir -Recurse -Force }
     Copy-Item (Join-Path $Game 'third_party\tinycc\COPYING') (Join-Path $Out 'LICENSE-TinyCC.txt') -Force
     Copy-Item (Join-Path $Game 'tools\fontpack\OFL.txt') (Join-Path $Out 'LICENSE-CourierPrime.txt') -Force
     Copy-Item (Join-Path $Game 'tools\fontpack\EBGaramond-OFL.txt') (Join-Path $Out 'LICENSE-EBGaramond.txt') -Force

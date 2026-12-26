@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include "legal_credit_mask.h"
+#include "legal_redraw_mask.h"
 #define LEGAL_SHEET_HASH 0x33522E637940C0F6ull
 static inline int legal_credit_probe(unsigned w,unsigned h,unsigned updates) { return updates<=3||(w==512&&h==256); }
 static inline int legal_credit_exact(unsigned w,unsigned h,uint64_t hash) { return w==512&&h==256&&hash==LEGAL_SHEET_HASH; }
@@ -42,6 +43,32 @@ static inline uint32_t *legal_credit_build(const uint32_t *px,int w,int h,int *u
     if(used_shift)*used_shift=shift;
     return out;
 }
+/* Prior HD rights-screen layout, produced entirely from licensed font glyphs.
+ * Only the exact recognized USA disc image is eligible; the underlying alpha
+ * and every pixel outside the visible 320x240 image are retained. */
+static inline uint32_t *legal_redraw_build(const uint32_t *px,int w,int h,uint64_t hash) {
+    if (!px || !legal_credit_exact(w,h,hash)) return NULL;
+    uint32_t bg=px[5*w+5];
+    if ((bg>>24)!=255) return NULL;
+    size_t ww=(size_t)w*4, hh=(size_t)h*4;
+    uint32_t *out=malloc(ww*hh*sizeof *out);
+    if(!out)return NULL;
+    for(size_t y=0;y<hh;y++)for(size_t x=0;x<ww;x++)out[y*ww+x]=px[(y/4)*w+x/4];
+    size_t pos=0;
+    for(size_t r=0;r<sizeof legal_redraw_runs/sizeof legal_redraw_runs[0];r++){
+        uint32_t run=legal_redraw_runs[r], count=run>>9, a=run&255u, red=(run>>8)&1u;
+        if(!count || count>LEGAL_REDRAW_W*(size_t)LEGAL_REDRAW_H-pos){free(out);return NULL;}
+        unsigned ir=red?200u:232u,ig=red?24u:232u,ib=red?20u:228u;
+        unsigned rr=((bg&255)*(255-a)+ir*a+127)/255;
+        unsigned gg=(((bg>>8)&255)*(255-a)+ig*a+127)/255;
+        unsigned bb=(((bg>>16)&255)*(255-a)+ib*a+127)/255;
+        uint32_t rgb=rr|(gg<<8)|(bb<<16);
+        while(count--){size_t i=(pos/LEGAL_REDRAW_W)*ww+pos%LEGAL_REDRAW_W;out[i]=(out[i]&0xff000000u)|rgb;pos++;}
+    }
+    if(pos!=LEGAL_REDRAW_W*(size_t)LEGAL_REDRAW_H){free(out);return NULL;}
+    return out;
+}
+
 /* Dedicated text-only fallback footer outside original framebuffer. */
 enum { LEGAL_FOOTER_W=1280, LEGAL_FOOTER_H=48 };
 static inline uint32_t *legal_credit_footer(void) {

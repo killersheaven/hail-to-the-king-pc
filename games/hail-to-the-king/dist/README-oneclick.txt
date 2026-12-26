@@ -1,7 +1,7 @@
-Evil Dead: Hail to the King - unofficial recompilation, 0.18.1-v2-reset-review (private one-click preview)
+Evil Dead: Hail to the King - unofficial recompilation, 0.18.2-rc1 (release candidate; not yet published)
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3 (LICENSE.txt)
 Source code: https://github.com/killersheaven/hail-to-the-king-pc
-For the in-game settings and Reset Game warning, see README.md included with the review package.
+For the in-game settings and Reset Game warning, see README.md included with this package.
 
 This program contains no part of the game. You need your own copy of the
 Dreamcast game (USA release) as a Redump-style .cue + .bin set.

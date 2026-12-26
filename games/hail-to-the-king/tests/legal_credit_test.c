@@ -2,7 +2,16 @@
 #include <stdio.h>
 #include <string.h>
 #include "legal_credit.h"
+#include "title_art.h"
 int main(void) {
+    assert(title_art_factor(512,256,TITLE_ART_HASH,1,1,0,960,0)==2);
+    assert(title_art_factor(512,256,TITLE_ART_HASH,1,1,0,1440,0)==4);
+    assert(title_art_factor(512,256,TITLE_ART_HASH,1,1,0,1440,1)==2);
+    assert(!title_art_factor(512,256,TITLE_ART_HASH,0,1,0,960,0));
+    assert(!title_art_factor(512,256,TITLE_ART_HASH,1,0,0,960,0));
+    assert(!title_art_factor(512,256,TITLE_ART_HASH,1,1,4,960,0));
+    assert(!title_art_factor(512,256,LEGAL_SHEET_HASH,1,1,0,960,0));
+
     assert(legal_credit_probe(512,256,99)&&!legal_credit_probe(256,256,99)&&legal_credit_probe(256,256,3));
     assert(legal_credit_exact(512,256,LEGAL_SHEET_HASH)&&!legal_credit_exact(256,512,LEGAL_SHEET_HASH)&&!legal_credit_exact(512,256,0));
     uint32_t *p=malloc(512*256*sizeof *p);
@@ -28,6 +37,19 @@ int main(void) {
     assert(!legal_credit_build(p,320,240,&shift));
     uint32_t *footer=legal_credit_footer();assert(footer);
     unsigned ink=0;for(int i=0;i<LEGAL_FOOTER_W*LEGAL_FOOTER_H;i++){assert((footer[i]>>24)==255);ink+=footer[i]!=0xff101010;}
-    assert(ink>0);free(footer);free(saved);free(p);
+    assert(ink>0);
+    assert(!legal_redraw_build(saved,512,256,0));
+    uint32_t *redraw=legal_redraw_build(saved,512,256,LEGAL_SHEET_HASH);assert(redraw);
+    unsigned whites=0,reds=0;
+    for(int y=0;y<1024;y++)for(int x=0;x<2048;x++){
+        uint32_t orig=saved[(y/4)*512+x/4],now=redraw[y*2048+x];
+        if(x>=1280||y>=960)assert(now==orig);
+        assert((now>>24)==(orig>>24));
+        unsigned r=now&255,g=now>>8&255,b=now>>16&255;
+        whites+=(r>180&&g>180&&b>180);
+        reds+=(r>120&&r>g*3&&r>b*3);
+    }
+    assert(whites>2000&&reds>1000);
+    free(redraw);free(footer);free(saved);free(p);
     puts("legal credit: input preserved, exact placement, guarded fallback shift, blocked strip, separate footer PASS");
 }
