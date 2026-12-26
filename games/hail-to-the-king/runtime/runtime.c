@@ -1,5 +1,6 @@
 /* Minimal host runtime: RAM, dispatch, CPU-system helpers, MMIO logging. */
 #include "sh4ctx.h"
+#include "perf.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <setjmp.h>
@@ -239,6 +240,13 @@ void sh4_poll_slow(sh4ctx *c) {
         hw_vclock_ns += hw_vclock_step * (uint64_t)n / 4096;
     }
     poll_credit = 0; poll_start = sh4_poll_ctr = 4096;
+    {   /* the game's two waiting loops: its 33 ms timer (0x8C0879B2) and the next screen refresh (0x8C0351BE) */
+        static uint64_t last; static int idle; int now_idle = c->pr == 0x8C0879DCu || c->pr == 0x8C0351BEu;
+        uint64_t n = perf_now(), shown = perf_show_total;
+        static uint64_t shown_last;
+        if (idle && now_idle && last && shown == shown_last) perf_add(PERF_IDLE, last);
+        last = n; idle = now_idle; shown_last = shown;
+    }
     aica_step(hw_now_ns());
     { uint32_t ev = 0, lv = hw_pending_irq(c, &ev); hang_check(c, lv, ev); }
     gthread *t = &th[cur_t];

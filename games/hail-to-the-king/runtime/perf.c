@@ -51,6 +51,7 @@ static struct {
     uint32_t shown, over[3], pauses, draws, textures, slow_core;
 } s;
 uint32_t perf_draws, perf_textures;
+uint64_t perf_show_total;
 
 void perf_add(int part, uint64_t since) { s.part[part] += perf_now() - since; }
 void perf_missed(uint64_t fields) { s.lost += fields; }
@@ -58,6 +59,7 @@ void perf_pause(void) { s.last = 0; memset(s.part, 0, sizeof s.part); }   /* a m
 
 void perf_shown(int w, int h) {      /* a picture has just gone to the screen */
     uint64_t now = perf_now(), cpu = cpu_now();
+    perf_show_total++;
     if (!s.start) s.start = now;
     if (s.last) {
         uint64_t d = now - s.last;
@@ -79,11 +81,12 @@ void perf_shown(int w, int h) {      /* a picture has just gone to the screen */
     if (s.shown) {
         double n = s.shown * 1e6;
         fprintf(stderr, "[speed] %dx%d: %u pictures, %.1f a second; over 20/37/55 ms: %u/%u/%u; refreshes missed %llu; loads or pauses %u; on a slow core %u; "
-                "average draw %.1f (textures %.1f), show %.1f, sound wait %.2f ms, %u draws, %u textures; "
-                "longest %.0f ms: running %.0f, draw %.1f (textures %.1f), show %.1f, sound wait %.1f\n",
+                "average game %.1f, draw %.1f (textures %.1f), show %.1f (handover %.1f), sound wait %.2f ms, %u draws, %u textures; "
+                "longest %.0f ms: running %.0f, idle %.1f, draw %.1f (textures %.1f), show %.1f, sound wait %.1f\n",
                 w, h, s.shown, s.shown * 1e9 / (double)s.total, s.over[0], s.over[1], s.over[2], (unsigned long long)s.lost, s.pauses, s.slow_core,
-                s.sum[PERF_DRAW] / n, s.sum[PERF_TEXTURE] / n, s.sum[PERF_SHOW] / n, s.sum[PERF_SOUND] / n, perf_draws / s.shown, perf_textures / s.shown,
-                s.worst / 1e6, s.worst_cpu / 1e6, s.worst_part[PERF_DRAW] / 1e6, s.worst_part[PERF_TEXTURE] / 1e6, s.worst_part[PERF_SHOW] / 1e6, s.worst_part[PERF_SOUND] / 1e6);
+                ((double)s.total - (double)(s.sum[PERF_IDLE] + s.sum[PERF_DRAW] + s.sum[PERF_SHOW] + s.sum[PERF_SOUND])) / n,   /* the game's own work: neither waiting for its timer or the screen, nor drawing */
+                s.sum[PERF_DRAW] / n, s.sum[PERF_TEXTURE] / n, s.sum[PERF_SHOW] / n, s.sum[PERF_SWAP] / n, s.sum[PERF_SOUND] / n, perf_draws / s.shown, perf_textures / s.shown,
+                s.worst / 1e6, s.worst_cpu / 1e6, s.worst_part[PERF_IDLE] / 1e6, s.worst_part[PERF_DRAW] / 1e6, s.worst_part[PERF_TEXTURE] / 1e6, s.worst_part[PERF_SHOW] / 1e6, s.worst_part[PERF_SOUND] / 1e6);
     }
     uint64_t last = s.last, lc = s.last_cpu; memset(&s, 0, sizeof s); s.start = now; s.last = last; s.last_cpu = lc;
     perf_draws = perf_textures = 0;

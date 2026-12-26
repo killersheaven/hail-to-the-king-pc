@@ -44,6 +44,7 @@ static SDL_GLContext ctx;
 static SDL_GameController *pad;
 static void controller_touch_update(void);
 static int have_frame;
+static int swap_setup = 5;           /* pictures left that set the swap interval again */
 static SDL_AudioDeviceID audio;
 static int resize_pending, cfg_dirty;
 int aica_audio_read(int16_t *dst, int frames);
@@ -819,6 +820,8 @@ void platform_vblank(void) {
             fprintf(stderr, "[exit] %s\n", e.type == SDL_QUIT ? "window closed" : "Escape or Back pressed");
             exit(0);
         }
+        if (e.type == SDL_APP_DIDENTERFOREGROUND || e.type == SDL_RENDER_DEVICE_RESET ||
+            (e.type == SDL_WINDOWEVENT && (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED || e.window.event == SDL_WINDOWEVENT_RESTORED))) swap_setup = 5;
         if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F11) {
             Uint32 fs = SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
             SDL_SetWindowFullscreen(win, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -914,8 +917,12 @@ void platform_vblank(void) {
                     else { render_gl_read_window(buf, w, h); png_write(nm, buf, w, h, 1); }
                     free(buf); }
             } }
+        /* A new Android surface (after the launcher, or coming back to the app) starts out waiting
+         * for the screen at every handover, which took up to 8 ms from the game: turn that off again. */
+        if (swap_setup > 0) { swap_setup--; if (SDL_GL_SetSwapInterval(0) != 0) fprintf(stderr, "[sdl] swap interval: %s\n", SDL_GetError()); }
+        uint64_t swap_t = perf_now();
         SDL_GL_SwapWindow(win);
-        perf_add(PERF_SHOW, show_t);
+        perf_add(PERF_SWAP, swap_t); perf_add(PERF_SHOW, show_t);
         {   int fw, fh; render_gl_read(NULL, &fw, &fh); perf_shown(fw, fh); }
         have_frame = 0; presented_once = 1;
     }
