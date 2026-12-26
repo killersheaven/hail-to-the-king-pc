@@ -392,10 +392,14 @@ static int texpack_upload(uint32_t *px, uint32_t w, uint32_t h, uint32_t updates
     }
     if (is_font && opt_hd && !getenv("DC_NOHDFONT")) {   /* no HD sheet file: draw the HD font now (hdfont.c) */
         uint32_t *hdfont_build(const uint32_t *px, const uint8_t *icons4x);
-        uint32_t *hf = hdfont_build(px, prompt_icons(opt_prompts & 3));
+        /* the game loads the sheet again now and then, and drawing it takes 0.1 to 0.2 s: keep the last one */
+        static uint32_t *hf; static uint64_t hf_key; static int hf_prompts;
+        if (!hf || hf_key != hs || hf_prompts != opt_prompts) {
+            free(hf); hf = hdfont_build(px, prompt_icons(opt_prompts & 3)); hf_key = hs; hf_prompts = opt_prompts;
+        }
         if (hf) {
             p_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024, 1024, 0, GL_RGBA, GL_UNSIGNED_BYTE, hf);
-            free(hf); last_upload_hd = 1;
+            last_upload_hd = 1;
             static int logged; if (!logged++) fprintf(stderr, "[hdfont] font sheet redrawn at 1024x1024\n");
             return 1;
         }
