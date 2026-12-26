@@ -1,4 +1,4 @@
-Evil Dead: Hail to the King - unofficial recompilation, 0.18.2-rc2 (release candidate; not yet published)
+Evil Dead: Hail to the King - unofficial recompilation, 0.18.2-rc2 (prerelease)
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3 (LICENSE.txt)
 Source code: https://github.com/killersheaven/hail-to-the-king-pc
 For the in-game settings and Reset Game warning, see README.md included with this package.

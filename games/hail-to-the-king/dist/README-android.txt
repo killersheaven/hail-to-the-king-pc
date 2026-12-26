@@ -1,4 +1,4 @@
-Evil Dead: Hail to the King - unofficial Android build, 0.18.2-rc2 (release candidate; not yet published)
+Evil Dead: Hail to the King - unofficial Android build, 0.18.2-rc2 (prerelease)
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3
 
 There are two versions of the app. They install side by side, so you can keep both:

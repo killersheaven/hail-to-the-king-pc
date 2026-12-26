@@ -27,5 +27,5 @@
       "url": "https://github.com/killersheaven/hail-to-the-king-pc/releases"
     }
   ],
-  "notes": "Public v0.18.0 is a source-only prerelease. Earlier Windows and Linux runs and Android touch controls, shortcut and slot-3 tests were reported; full cross-platform playthroughs are not established here. The local v0.18.2-rc1 candidate awaits final validation and publication approval. Requires your own Redump-style USA disc CUE/BIN files."
+  "notes": "v0.18.2-rc2 is a prerelease with one-click builds for Windows, Linux and Android. Earlier Windows and Linux runs and Android touch controls, shortcut and slot-3 tests were reported; full cross-platform playthroughs are not established here. Requires your own Redump-style USA disc CUE/BIN files."
 }

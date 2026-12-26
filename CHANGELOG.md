@@ -1,17 +1,16 @@
 # Changelog
 
-## v0.18.2-rc2 — private release candidate (2026-12-26)
+## v0.18.2-rc2 (prerelease, 2026-12)
 
-- Everything in rc1, plus: the HD font sheet is kept once it is drawn, which removes pauses of about 0.2 seconds when the game loaded its font again.
-- Android versionCode 21, so it installs over rc1. Candidate only; no publication or tag.
-
-## v0.18.2-rc1 — private release candidate (2026-12-26)
-
-- Based on the tested Windows runtime checkpoint with frame selection, sound thread fairness, Android batching, speed diagnostics and EGL-surface pacing corrections. Final gameplay and device checks remain required.
-- Restore the earlier redrawn legal notice layout using independent EB Garamond text glyph masks on the exact recognized disc texture, not a shipped game-art image. Retain the original notice with permanent credit when HD is off. The static USA title-screen artwork is enhanced from the disc using the existing edge-directed upscaler (2x, or 4x at higher desktop render size); no pre-rendered game-art replacement is shipped. Credit: RECOMPILED BY KILLERS' HEAVEN, 2026.
-- Keep the runtime HD font, Stay Dead, cheats, render resolution and overlay behavior. Add a disc-free Linux one-click build/package script, fresh offline Windows and Android build directories, and matching third-party notices and source/relink guide.
-- VersionCode 20 for Android upgrade compatibility with the established signer. Candidate only; no publication or tag.
-
+- Legal screen: with HD art on, the notice is drawn again in sharper type (EB Garamond) over your disc's own picture. With HD art off, the original notice stays and the Killers' Heaven credit is added. No platform is named.
+- Title and main menu: the picture is sharpened from your disc while the game runs. No game art is included.
+- Fixed black flicker in rooms: the renderer read the wrong register for the polygon list.
+- The sound chip's thread no longer holds up the game, and Android draws in fewer steps.
+- Android: smoother pacing, because the app no longer waits for the screen twice.
+- The HD font is kept once it is drawn, which removes pauses of about 0.2 seconds.
+- log.txt has a speed line every 10 seconds, to help with reports.
+- New `build-linux-oneclick.sh` builds the Linux one-click program without a disc.
+- Android versionCode 21. It installs over earlier one-click versions with the same signature.
 
 ## v0.18.1 - release candidate (unpublished)
 

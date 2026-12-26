@@ -7,7 +7,7 @@ a reimplementation of the Dreamcast's graphics, sound and controller hardware.
 **No game data is included.** You build the game on your own computer from your own disc image,
 and it reads everything (models, sound, movies) from that disc while it runs.
 
-**Private release candidate: 0.18.2-rc2.** This candidate is not a public release until explicitly approved. The restored HD legal layout is generated from licensed type at runtime, with the original disc as input. The exact original title/menu picture is enhanced at runtime from that disc; no old game-art PNG is distributed. Earlier Windows and Linux builds were exercised and the one-click in-game overlay was confirmed on Retroid Nova. The full settings menu received positive feedback, but individual in-game setting effects and Reset Game still need gameplay validation.
+**Current version: 0.18.2-rc2 (prerelease).** With HD art on, the legal screen is drawn again in sharper type, and the title and main menu picture is sharpened from your own disc while the game runs. No game art is included. With HD art off, you see the original legal screen with the Killers' Heaven credit added.
 
 Official builds must leave `KH_DEVELOPER_TESTS=OFF` (the CMake default). Internal no-window tests may use `DC_HIDDEN`; only a separately compiled developer test build can suppress the splash in that genuinely hidden mode or use internal code generation overrides. These are not player options. The supported USA executable size and CRC32 are checked as a compatibility gate, not an authenticity guarantee. Keep the reviewed offset-only recipe pinned when building.
 
@@ -44,7 +44,7 @@ Press **L + R + Start** using the physical controller or the on-screen buttons t
 | Cheats | Immortality, unlimited ammo/fuel, Damascene blade (next launch) |
 | Save anywhere | Tape or free, mutually exclusive (next launch; experimental, loads at room entrance) |
 
-Save slots 3–6 remain stored if you choose two slots; reducing the active slot count never deletes them. The original legal notices and Killers' Heaven credit are retained. The in-game legal screen includes the fixed red Killers' Heaven credit, independently generated in the previous EB Garamond style; the player's original legal notice is never replaced. If the original blank strip cannot be confirmed, the credit is displayed in a separate footer. This is independent of graphics options.
+Save slots 3–6 remain stored if you choose two slots; reducing the active slot count never deletes them. The original legal notices and Killers' Heaven credit are retained. The in-game legal screen includes the fixed red Killers' Heaven credit, in EB Garamond. With HD art on, the rights text is drawn again with the same wording; with HD art off, the original picture is shown. If there is no safe blank strip for the credit, it is shown in a separate footer. The credit can't be turned off.
 
 ### Reset Game
 
@@ -130,7 +130,7 @@ for the details and for undocumented findings about the game (data formats, RAM 
 
 ## Status and known gaps
 
-Earlier builds booted, played, saved and loaded. The project owner reported Android touch/button controls, the shortcut and Slot 3 save/load working; exact tested APK revision was not recorded. A full cross-platform playthrough of this candidate is not yet established. A previous overlay build was confirmed opening on Nova; the new reset route and individual in-game settings effects remain to be tested. The full list is in [How the release works](HOW-THE-RELEASE-WORKS.md#what-works-in-this-version).
+On Windows and Linux, this version was checked from startup through the legal screen, main menu and New Game to the first room. Earlier Android builds with the same drawing and sound code were played on a Retroid Nova. No full playthrough is recorded, and some in-game settings, Reset Game, other Android devices and the Steam Deck still need testing. The full list is in [How the release works](HOW-THE-RELEASE-WORKS.md#what-works-in-this-version).
 
 ## Legal
 
