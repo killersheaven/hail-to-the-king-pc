@@ -100,6 +100,9 @@ Install `python3`, `cmake`, `ninja` (or `make`), `clang` or `gcc`, and the SDL2 
 
 The game ends up in `pc-build-linux/` (start `launcher.sh`).
 
+The released one-click program is built from the same source with Zig 0.13's C compiler
+(`zig cc -target x86_64-linux-gnu.2.29`), so it also runs on older distributions (glibc 2.29 or newer).
+
 ## Android
 
 Double-click **`build-android.bat`** instead. It does the same steps, then compiles for 64-bit
