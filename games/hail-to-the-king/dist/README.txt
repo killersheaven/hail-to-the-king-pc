@@ -1,4 +1,4 @@
-Evil Dead: Hail to the King - unofficial recompilation, v0.18.2-rc1
+Evil Dead: Hail to the King - unofficial recompilation, v0.18.2-rc2
 (c) 2026 Killers' Heaven - free software under the GNU GPL v3 (LICENSE.txt)
 
 This folder was built on your computer from your own disc. Start:

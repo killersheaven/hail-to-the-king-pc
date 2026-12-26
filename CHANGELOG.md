@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.18.2-rc2 — private release candidate (2026-12-26)
+
+- Everything in rc1, plus: the HD font sheet is kept once it is drawn, which removes pauses of about 0.2 seconds when the game loaded its font again.
+- Android versionCode 21, so it installs over rc1. Candidate only; no publication or tag.
+
 ## v0.18.2-rc1 — private release candidate (2026-12-26)
 
 - Based on the tested Windows runtime checkpoint with frame selection, sound thread fairness, Android batching, speed diagnostics and EGL-surface pacing corrections. Final gameplay and device checks remain required.

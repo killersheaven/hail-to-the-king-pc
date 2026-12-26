@@ -1,4 +1,4 @@
-Evil Dead: Hail to the King - unofficial Linux one-click candidate 0.18.2-rc1
+Evil Dead: Hail to the King - unofficial Linux one-click candidate 0.18.2-rc2
 RECOMPILED BY KILLERS' HEAVEN, 2026.
 This program contains no game data. Bring your own supported USA Dreamcast disc
 as a Redump-style CUE/BIN set with all tracks together.
